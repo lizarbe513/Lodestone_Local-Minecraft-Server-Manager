@@ -1,0 +1,178 @@
+<section id="page-welcome" class="page-section" hidden>
+    <div class="panel welcome-container">
+        <!-- Encabezado de Bienvenida -->
+        <div class="welcome-header">
+            <div class="welcome-branding">
+                <img src="assets/images/lodestone-icon.png" alt="Lodestone Logo" class="welcome-logo" />
+                <div class="welcome-titles">
+                    <span class="welcome-badge" data-i18n="welcome.badge">BETA RELEASE</span>
+                    <h2 class="welcome-title" data-i18n="welcome.title">Bienvenido a Lodestone</h2>
+                    <p class="hint welcome-subtitle" data-i18n="welcome.subtitle">
+                        Gestor visual para crear, administrar y ejecutar servidores locales de Minecraft.
+                    </p>
+                </div>
+            </div>
+            <button id="btn-welcome-skip" type="button" class="mc-btn-secondary btn-small" data-i18n="welcome.btn_skip">
+                Saltar al Inicio
+            </button>
+        </div>
+
+        <!-- Indicador de pasos reticular -->
+        <div class="welcome-stepper">
+            <button type="button" class="welcome-step-tab active" data-step="1" id="tab-welcome-step-1">
+                <span class="step-num">1.</span>
+                <span class="step-name" data-i18n="welcome.step1_tab">Introducción</span>
+            </button>
+            <div class="welcome-step-divider">─</div>
+            <button type="button" class="welcome-step-tab" data-step="2" id="tab-welcome-step-2">
+                <span class="step-num">2.</span>
+                <span class="step-name" data-i18n="welcome.step2_tab">Entorno Java</span>
+            </button>
+            <div class="welcome-step-divider">─</div>
+            <button type="button" class="welcome-step-tab" data-step="3" id="tab-welcome-step-3">
+                <span class="step-num">3.</span>
+                <span class="step-name" data-i18n="welcome.step3_tab">Comenzar</span>
+            </button>
+        </div>
+
+        <!-- Contenedor de contenido de pasos -->
+        <div class="welcome-content-body">
+            <!-- PASO 1: ¿Qué es Lodestone? -->
+            <div id="welcome-step-1-content" class="welcome-step-pane">
+                <div class="welcome-feature-grid">
+                    <div class="welcome-feature-card">
+                        <div class="welcome-feature-icon">■</div>
+                        <h3 data-i18n="welcome.feat1_title">Servidores Locales</h3>
+                        <p data-i18n="welcome.feat1_desc">
+                            Crea y ejecuta servidores de Minecraft directamente en tu equipo sin lidiar con comandos complicados en terminal ni scripts manuales.
+                        </p>
+                    </div>
+                    <div class="welcome-feature-card">
+                        <div class="welcome-feature-icon">■</div>
+                        <h3 data-i18n="welcome.feat2_title">Múltiples Plataformas</h3>
+                        <p data-i18n="welcome.feat2_desc">
+                            Soporta Vanilla, Fabric, Forge, Paper, Spigot, Purpur y modpacks completos en ZIP importados desde CurseForge o Modrinth.
+                        </p>
+                    </div>
+                    <div class="welcome-feature-card">
+                        <div class="welcome-feature-icon">■</div>
+                        <h3 data-i18n="welcome.feat3_title">Control en Tiempo Real</h3>
+                        <p data-i18n="welcome.feat3_desc">
+                            Consola interactiva, métricas en vivo de CPU y RAM, gestión de jugadores (OPs, Whitelist, Bans) y editor visual de properties.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="welcome-info-box">
+                    <span class="welcome-info-tag" data-i18n="welcome.technical_note">NOTA TÉCNICA</span>
+                    <p data-i18n="welcome.intro_tip">
+                        Tus archivos de servidor se guardan de forma independiente y segura en tu disco duro local. Puedes abrir cualquier servidor existente en cualquier momento.
+                    </p>
+                </div>
+            </div>
+
+            <!-- PASO 2: Diagnóstico y Requisitos de Java -->
+            <div id="welcome-step-2-content" class="welcome-step-pane" hidden>
+                <div class="welcome-java-box">
+                    <div class="welcome-java-header">
+                        <h3 style="margin: 0;" data-i18n="welcome.java_title">Diagnóstico del Entorno Java</h3>
+                        <button id="btn-welcome-rescan-java" type="button" class="mc-btn-secondary btn-small" data-i18n="welcome.btn_rescan_java">
+                            Reescanear
+                        </button>
+                    </div>
+                    <p class="hint" data-i18n="welcome.java_subtitle">
+                        Minecraft requiere Java instalado en tu sistema para poder ejecutar el software de servidor.
+                    </p>
+
+                    <!-- Tarjeta de estado de Java -->
+                    <div id="welcome-java-status-card" class="welcome-status-card">
+                        <div class="status-indicator-row">
+                            <span id="welcome-java-badge" class="welcome-badge-status status-checking">DETECTANDO...</span>
+                            <span id="welcome-java-count" class="hint">Buscando versiones en el sistema...</span>
+                        </div>
+                        <div id="welcome-java-list" class="welcome-java-installed-list">
+                            <!-- Inyectado dinámicamente -->
+                        </div>
+                    </div>
+
+                    <!-- Guía de versiones de Minecraft & Java -->
+                    <div class="welcome-java-guide-grid">
+                        <div class="welcome-guide-item">
+                            <span class="guide-version">Minecraft 1.20.5+</span>
+                            <span class="guide-java">Requiere <strong>Java 21</strong></span>
+                        </div>
+                        <div class="welcome-guide-item">
+                            <span class="guide-version">Minecraft 1.18 — 1.20.4</span>
+                            <span class="guide-java">Requiere <strong>Java 17</strong></span>
+                        </div>
+                        <div class="welcome-guide-item">
+                            <span class="guide-version">Minecraft 1.16.5 o anterior</span>
+                            <span class="guide-java">Requiere <strong>Java 8 u 11</strong></span>
+                        </div>
+                    </div>
+
+                    <div id="welcome-java-alert" class="welcome-alert-box" hidden>
+                        <span class="alert-icon">⚠</span>
+                        <div class="alert-content">
+                            <strong data-i18n="welcome.java_not_found_title">No se detectó Java instalado</strong>
+                            <p data-i18n="welcome.java_not_found_desc">
+                                Para ejecutar servidores, recomendamos instalar <strong>Eclipse Temurin (Adoptium) Java 21</strong>.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PASO 3: Primeros Pasos / Acciones -->
+            <div id="welcome-step-3-content" class="welcome-step-pane" hidden>
+                <div class="welcome-cta-container">
+                    <h3 class="welcome-cta-title" data-i18n="welcome.cta_title">¿Cómo deseas comenzar?</h3>
+                    <p class="hint welcome-cta-subtitle" data-i18n="welcome.cta_subtitle">
+                        Elige una de las siguientes opciones para poner en marcha tu servidor.
+                    </p>
+
+                    <div class="welcome-action-cards">
+                        <div class="welcome-action-card primary">
+                            <div class="card-badge" data-i18n="welcome.recommended">RECOMENDADO</div>
+                            <h4 data-i18n="welcome.action_create_title">Crear un Nuevo Servidor</h4>
+                            <p data-i18n="welcome.action_create_desc">
+                                Elige la versión de Minecraft, el tipo de servidor (Vanilla, Paper, Fabric, etc.) o importa un modpack en ZIP.
+                            </p>
+                            <button id="btn-welcome-create-server" type="button" class="mc-btn-primary welcome-action-btn" data-i18n="welcome.btn_create_now">
+                                CREAR NUEVO SERVIDOR
+                            </button>
+                        </div>
+
+                        <div class="welcome-action-card">
+                            <div class="card-badge" data-i18n="welcome.existing">EXISTENTE</div>
+                            <h4 data-i18n="welcome.action_open_title">Abrir Servidor Existente</h4>
+                            <p data-i18n="welcome.action_open_desc">
+                                ¿Ya tienes una carpeta de servidor creada en tu computadora? Ábrela directamente para administrarla.
+                            </p>
+                            <button id="btn-welcome-open-server" type="button" class="mc-btn-secondary welcome-action-btn" data-i18n="welcome.btn_open_now">
+                                ABRIR CARPETA DE SERVIDOR
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Barra de navegación inferior -->
+        <div class="welcome-footer">
+            <label class="welcome-checkbox-label">
+                <input type="checkbox" id="check-welcome-dont-show" checked />
+                <span data-i18n="welcome.dont_show_again">No volver a mostrar esta pantalla al iniciar</span>
+            </label>
+
+            <div class="welcome-nav-buttons">
+                <button id="btn-welcome-prev" type="button" class="mc-btn-secondary btn-small" disabled data-i18n="welcome.btn_prev">
+                    Anterior
+                </button>
+                <button id="btn-welcome-next" type="button" class="mc-btn-primary btn-small" data-i18n="welcome.btn_next">
+                    Siguiente
+                </button>
+            </div>
+        </div>
+    </div>
+</section>

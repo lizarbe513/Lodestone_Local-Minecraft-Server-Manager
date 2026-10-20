@@ -9,6 +9,7 @@ import { initCreateServerEvents } from "../modules/create_server.js";
 import { initServerControlEvents } from "../modules/server_control.js";
 import { initModpacksEvents } from "../modules/modpacks.js";
 import { initCustomizationEvents } from "../modules/customization.js";
+import { initWelcomeEvents } from "../modules/welcome.js";
 
 export async function registerTauriEvents() {
   await listen("server-status", async (event) => {
@@ -43,6 +44,7 @@ export function setupEvents() {
     initServerControlEvents();
     initModpacksEvents();
     initCustomizationEvents();
+    initWelcomeEvents();
   } catch (e) {
     console.error(e);
     alert("Error en setupEvents: " + e.stack);

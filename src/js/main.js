@@ -9,18 +9,24 @@ import { initAudio } from "./ui/audio.js";
 import { initTheme } from "./ui/theme.js";
 import { initOverscrollGlow } from "./ui/overscroll.js";
 import { setLanguage, getLanguage, translateDOM, t } from "./i18n/i18n.js";
+import { isWelcomeCompleted, setWelcomeStep } from "./modules/welcome.js";
 
 async function loadInitialState() {
   const snapshot = await invoke("obtener_estado_aplicacion");
   applySnapshot(snapshot);
 
-  navigateTo("home");
+  if (!isWelcomeCompleted()) {
+    setWelcomeStep(1);
+    navigateTo("welcome");
+  } else {
+    navigateTo("home");
+  }
   showFeedback(t("header.initial_feedback"), "info");
 }
 async function loadViews() {
   const container = document.getElementById("app-container");
   if (!container) return;
-  const views = ["home", "create", "control", "customization"];
+  const views = ["welcome", "home", "create", "control", "customization"];
   for (const view of views) {
     try {
       const response = await fetch(`views/${view}.html?v=${Date.now()}`);

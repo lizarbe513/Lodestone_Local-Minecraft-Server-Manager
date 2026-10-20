@@ -39,3 +39,6 @@ server.properties
 # Environment & local config
 .env
 .env.*
+
+# graphify
+graphify-out/

@@ -2,6 +2,7 @@ export const els = {};
 
 export function initDom() {
   els.pageHome = document.querySelector("#page-home");
+  els.pageWelcome = document.querySelector("#page-welcome");
   els.pageCreate = document.querySelector("#page-create");
   els.pageControl = document.querySelector("#page-control");
   els.pageProperties = document.querySelector("#page-properties");
@@ -15,6 +16,7 @@ export function initDom() {
   els.logOutput = document.querySelector("#log-output");
   els.btnHomeCreate = document.querySelector("#btn-home-create");
   els.btnHomeOpenExisting = document.querySelector("#btn-home-open-existing");
+  els.btnHomeWelcome = document.querySelector("#btn-home-welcome");
   els.btnHomeCustomization = document.querySelector("#btn-home-customization");
   els.btnCustomizationBack = document.querySelector("#btn-customization-back");
   els.themeCardsContainer = document.querySelector("#theme-cards-container");

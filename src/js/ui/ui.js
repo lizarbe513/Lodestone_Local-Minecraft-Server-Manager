@@ -15,6 +15,7 @@ export function navigateTo(page) {
   appState.currentPage = page;
   setTimeout(() => {
     if (els.pageHome) els.pageHome.hidden = page !== "home";
+    if (els.pageWelcome) els.pageWelcome.hidden = page !== "welcome";
     if (els.pageCreate) els.pageCreate.hidden = page !== "create";
     if (els.pageControl) els.pageControl.hidden = page !== "control";
     if (els.pageProperties) els.pageProperties.hidden = page !== "properties";
