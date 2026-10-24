@@ -18,6 +18,78 @@ export function normalizeError(error) {
   return `${error}`;
 }
 
+/**
+ * Escapa texto para insertarlo en plantillas HTML (contenido o atributos entre comillas).
+ * Usar SIEMPRE con datos externos: APIs, nombres de archivos, metadatos de jars, errores.
+ */
+export function escapeHtml(value) {
+  return `${value ?? ""}`
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+const SAFE_TAGS = new Set([
+  "p", "br", "hr", "strong", "b", "em", "i", "u", "s", "code", "pre", "blockquote",
+  "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6", "a", "img", "span", "div",
+  "table", "thead", "tbody", "tr", "th", "td",
+]);
+
+function isSafeUrl(url) {
+  try {
+    return new URL(url, "https://invalid.local").protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Limpia HTML de terceros (p. ej. descripciones de CurseForge) con una lista blanca:
+ * solo etiquetas de formato, sin atributos salvo href/src https. Lo demás se descarta o
+ * se reduce a su texto.
+ */
+export function sanitizeHtml(html) {
+  const source = new DOMParser().parseFromString(`${html ?? ""}`, "text/html").body;
+  const output = document.createElement("div");
+
+  const copyChildren = (from, to) => {
+    for (const node of from.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        to.appendChild(document.createTextNode(node.textContent));
+        continue;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+
+      const tag = node.tagName.toLowerCase();
+      if (["script", "style", "iframe", "object", "embed", "template", "noscript"].includes(tag)) continue;
+      if (!SAFE_TAGS.has(tag)) {
+        copyChildren(node, to);
+        continue;
+      }
+
+      const clean = document.createElement(tag);
+      if (tag === "a" && isSafeUrl(node.getAttribute("href"))) {
+        clean.setAttribute("href", node.getAttribute("href"));
+        clean.setAttribute("target", "_blank");
+        clean.setAttribute("rel", "noopener noreferrer");
+      }
+      if (tag === "img") {
+        if (!isSafeUrl(node.getAttribute("src"))) continue;
+        clean.setAttribute("src", node.getAttribute("src"));
+        clean.setAttribute("alt", node.getAttribute("alt") || "");
+        clean.style.maxWidth = "100%";
+      }
+      copyChildren(node, clean);
+      to.appendChild(clean);
+    }
+  };
+
+  copyChildren(source, output);
+  return output;
+}
+
 export function normalizeMessage(message) {
   return `${message}`.replace(/\r/g, "").trimEnd();
 }
@@ -65,7 +137,7 @@ export function suggestedServerName(filePath) {
   return fileNameFromPath(filePath).replace(/\.jar$/i, "");
 }
 
-export function showLoadingOverlay(title = "Cargando...", description = "Por favor, espera un momento.") {
+export function showLoadingOverlay(title = t("common.loading"), description = t("common.please_wait")) {
   const overlay = document.getElementById("loading-overlay");
   const titleEl = document.getElementById("loading-overlay-title");
   const descEl = document.getElementById("loading-overlay-desc");
@@ -129,6 +201,29 @@ export function requestConfirm(title, message, commandOrOptions, legacyCommand) 
   els.confirmDialog.showModal();
 }
 
+/**
+ * Pide un texto con el diálogo de la app (sustituye a `window.prompt`, que el WebView de
+ * macOS no muestra). Devuelve el texto sin espacios en los extremos, o `null` si se cancela
+ * o se deja vacío.
+ */
+export function requestText(message, defaultValue = "") {
+  if (!els.textDialog) return Promise.resolve(null);
+
+  els.textDialogLabel.textContent = message;
+  els.textDialogInput.value = defaultValue;
+  els.btnTextDialogCancel.onclick = () => els.textDialog.close("cancel");
+
+  return new Promise((resolve) => {
+    els.textDialog.addEventListener("close", () => {
+      const value = els.textDialogInput.value.trim();
+      resolve(els.textDialog.returnValue === "ok" && value !== "" ? value : null);
+    }, { once: true });
+    els.textDialog.returnValue = "";
+    els.textDialog.showModal();
+    els.textDialogInput.select();
+  });
+}
+
 let currentLightboxZoom = 1.0;
 let currentLightboxPanX = 0;
 let currentLightboxPanY = 0;
@@ -136,7 +231,7 @@ let isDraggingLightbox = false;
 let startDragX = 0;
 let startDragY = 0;
 
-export function openImageLightbox(src, title = "Vista Previa") {
+export function openImageLightbox(src, title = t("common.preview")) {
   const dialog = document.querySelector("#gallery-lightbox-dialog");
   const img = document.querySelector("#lightbox-img");
   const viewport = document.querySelector("#lightbox-viewport");

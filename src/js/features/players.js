@@ -1,6 +1,6 @@
 import { invoke } from "../core/api.js";
 import { els } from "../core/dom.js";
-import { showFeedback } from "../utils/utils.js";
+import { showFeedback, escapeHtml } from "../utils/utils.js";
 import { t } from "../i18n/i18n.js";
 
 export async function checkWhitelistStatus() {
@@ -73,7 +73,7 @@ export async function loadPlayerList(filename, containerEl, removeHandler) {
       containerEl.appendChild(div);
     });
   } catch (err) {
-    containerEl.innerHTML = `<p class="hint" style="color: var(--error);">Error: ${err}</p>`;
+    containerEl.innerHTML = `<p class="hint" style="color: var(--error);">Error: ${escapeHtml(err)}</p>`;
   }
 }
 
@@ -93,10 +93,10 @@ export async function addItemToList(filename, itemTemplate, containerEl, removeH
       contenido: JSON.stringify(arr, null, 2)
     });
 
-    showFeedback("Lista actualizada correctamente.", "success");
+    showFeedback(t("players.list_updated"), "success");
     await loadPlayerList(filename, containerEl, removeHandler);
   } catch (err) {
-    showFeedback(`Error al guardar: ${err}`, "error");
+    showFeedback(t("players.save_error", { error: err }), "error");
   }
 }
 
@@ -116,10 +116,10 @@ export async function removeItemFromList(filename, matchFn, containerEl, removeH
       contenido: JSON.stringify(arr, null, 2)
     });
 
-    showFeedback("Elemento eliminado de la lista.", "success");
+    showFeedback(t("players.entry_removed"), "success");
     await loadPlayerList(filename, containerEl, removeHandler);
   } catch (err) {
-    showFeedback(`Error al guardar: ${err}`, "error");
+    showFeedback(t("players.save_error", { error: err }), "error");
   }
 }
 

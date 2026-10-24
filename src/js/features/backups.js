@@ -1,6 +1,6 @@
 import { invoke } from "../core/api.js";
 import { els } from "../core/dom.js";
-import { showFeedback, requestConfirm } from "../utils/utils.js";
+import { showFeedback, requestConfirm, escapeHtml } from "../utils/utils.js";
 import { appState } from "../core/state.js";
 import { t } from "../i18n/i18n.js";
 
@@ -120,7 +120,7 @@ export async function loadBackupsList() {
       els.listBackups.appendChild(container);
     });
   } catch (err) {
-    els.listBackups.innerHTML = `<p class="hint" style="color: var(--mc-red); text-align: center; margin: 16px 0;">Error: ${err}</p>`;
+    els.listBackups.innerHTML = `<p class="hint" style="color: var(--mc-red); text-align: center; margin: 16px 0;">Error: ${escapeHtml(err)}</p>`;
   }
 }
 
@@ -154,18 +154,50 @@ export function createFullBackup() {
 // ----------------------------------------------------
 // PLANIFICADOR DE TAREAS (SCHEDULER)
 // ----------------------------------------------------
+// Las tareas viven en `scheduler.json` de cada servidor. `tasksServerDir` indica de qué
+// servidor son las que hay en memoria: nunca se ejecutan ni se guardan sobre otro.
+
+let tasksServerDir = null;
+// Reinicio programado en curso: { serverDir, phase: "countdown" | "stopping" | "starting", timer }
+let pendingRestart = null;
+
+const RESTART_WARNING_MS = 60000;
+
+function activeServerDir() {
+  return appState.activeSession?.server_dir ?? null;
+}
+
+function isTasksOwner(serverDir) {
+  return serverDir !== null && serverDir === tasksServerDir && serverDir === activeServerDir();
+}
+
+/**
+ * Carga las tareas del servidor activo. Se llama al cambiar de sesión (`applySnapshot`);
+ * con `force` vuelve a leer el archivo aunque ya estén cargadas.
+ */
+export async function loadTasks({ force = false } = {}) {
+  const serverDir = activeServerDir();
+  if (!force && serverDir === tasksServerDir) return;
+
+  if (serverDir !== tasksServerDir) cancelPendingRestart();
+  tasksServerDir = serverDir;
+  configuredTasks = [];
+  if (!serverDir) return;
+
+  const rawContent = await invoke("leer_archivo_servidor", { archivo: "scheduler.json" });
+  // Si el usuario cambió de servidor mientras se leía, este resultado ya no vale.
+  if (tasksServerDir !== serverDir) return;
+
+  const parsed = rawContent && rawContent.trim() !== "" ? JSON.parse(rawContent) : [];
+  configuredTasks = Array.isArray(parsed) ? parsed : [];
+}
 
 export async function loadTasksList() {
   if (!els.listTasks) return;
   els.listTasks.innerHTML = `<p class="hint" style="text-align: center; margin: 16px 0;">${t("common.loading")}</p>`;
 
   try {
-    const rawContent = await invoke("leer_archivo_servidor", { archivo: "scheduler.json" });
-    if (rawContent && rawContent.trim() !== "") {
-      configuredTasks = JSON.parse(rawContent);
-    } else {
-      configuredTasks = [];
-    }
+    await loadTasks({ force: true });
 
     els.listTasks.innerHTML = "";
 
@@ -174,7 +206,7 @@ export async function loadTasksList() {
       return;
     }
 
-    configuredTasks.forEach((task, index) => {
+    configuredTasks.forEach((task) => {
       const container = document.createElement("div");
       container.style = "display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: rgba(0,0,0,0.3); border: 2px solid #000; border-radius: 0; gap: 12px; box-shadow: inset 1px 1px 0 rgba(255,255,255,0.05);";
 
@@ -217,7 +249,7 @@ export async function loadTasksList() {
             type: "danger",
             acceptText: t("common.delete"),
             action: async () => {
-              configuredTasks.splice(index, 1);
+              configuredTasks = configuredTasks.filter((other) => other.id !== task.id);
               await saveTasks();
               showFeedback(t("tasks.deleted_feedback"), "success");
               loadTasksList();
@@ -231,18 +263,20 @@ export async function loadTasksList() {
       els.listTasks.appendChild(container);
     });
   } catch (err) {
-    els.listTasks.innerHTML = `<p class="hint" style="color: var(--mc-red); text-align: center; margin: 16px 0;">Error: ${err}</p>`;
+    els.listTasks.innerHTML = `<p class="hint" style="color: var(--mc-red); text-align: center; margin: 16px 0;">Error: ${escapeHtml(err)}</p>`;
   }
 }
 
 async function saveTasks() {
+  const serverDir = tasksServerDir;
+  if (!isTasksOwner(serverDir)) return;
   try {
     await invoke("guardar_archivo_servidor", {
       archivo: "scheduler.json",
       contenido: JSON.stringify(configuredTasks, null, 2)
     });
   } catch (err) {
-    showFeedback(`Error al guardar tareas: ${err}`, "error");
+    showFeedback(t("tasks.save_error", { error: err }), "error");
   }
 }
 
@@ -254,12 +288,19 @@ export async function addNewTask() {
   const time = els.taskTime.value;
 
   if (type === "command" && command === "") {
-    showFeedback("Debes ingresar un comando válido.", "error");
+    showFeedback(t("tasks.invalid_command"), "error");
     return;
   }
 
   if (trigger === "interval" && (isNaN(interval) || interval <= 0)) {
-    showFeedback("Debes ingresar un intervalo de minutos válido.", "error");
+    showFeedback(t("tasks.invalid_interval"), "error");
+    return;
+  }
+
+  try {
+    await loadTasks();
+  } catch (err) {
+    showFeedback(t("tasks.save_error", { error: err }), "error");
     return;
   }
 
@@ -275,13 +316,13 @@ export async function addNewTask() {
 
   configuredTasks.push(newTask);
   await saveTasks();
-  showFeedback("Nueva tarea programada guardada con éxito.", "success");
-  
+  showFeedback(t("tasks.saved_feedback"), "success");
+
   // Limpiar campos
   els.taskCommand.value = "";
   els.taskInterval.value = "60";
   els.taskTime.value = "03:00";
-  
+
   els.newTaskDialog.close();
   loadTasksList();
 }
@@ -290,73 +331,110 @@ export async function addNewTask() {
 // EJECUCIÓN DEL SCHEDULER (JS TICK LOOP)
 // ----------------------------------------------------
 
+function cancelPendingRestart() {
+  if (pendingRestart?.timer) clearTimeout(pendingRestart.timer);
+  pendingRestart = null;
+}
+
+/** Reinicio en tres fases: aviso a los jugadores → `stop` → arranque al quedar offline. */
+async function scheduleRestart(serverDir) {
+  if (pendingRestart) return;
+
+  showFeedback(t("tasks.restart_started"), "info");
+  await invoke("enviar_comando", { comando: `say ${t("tasks.restart_warning")}` });
+
+  pendingRestart = {
+    serverDir,
+    phase: "countdown",
+    timer: setTimeout(async () => {
+      if (!pendingRestart || activeServerDir() !== serverDir || appState.status !== "running") {
+        cancelPendingRestart();
+        return;
+      }
+      pendingRestart.phase = "stopping";
+      pendingRestart.timer = null;
+      showFeedback(t("tasks.restart_stopping"), "info");
+      try {
+        await invoke("detener_servidor");
+      } catch (err) {
+        cancelPendingRestart();
+        showFeedback(t("tasks.restart_stop_error", { error: err }), "error");
+      }
+    }, RESTART_WARNING_MS),
+  };
+}
+
 async function runScheduledTask(task) {
-  console.log(`[Scheduler] Ejecutando tarea programada: ${task.type}`);
-  
+  const serverDir = tasksServerDir;
+  if (!isTasksOwner(serverDir)) return;
+
   task.last_executed = Date.now();
   await saveTasks();
-  
+
   if (task.type === "backup") {
-    showFeedback("[Planificador] Ejecutando copia de seguridad programada...", "info");
+    showFeedback(t("tasks.backup_running"), "info");
     try {
       await invoke("crear_backup_completo");
-      showFeedback("[Planificador] Copia de seguridad programada creada con éxito.", "success");
+      showFeedback(t("tasks.backup_done"), "success");
       if (activeAdminTab === "backups") loadBackupsList();
     } catch (err) {
-      showFeedback(`[Planificador] Error al crear backup programado: ${err}`, "error");
+      showFeedback(t("tasks.backup_error", { error: err }), "error");
     }
   } else if (task.type === "command") {
     if (appState.status === "running") {
-      showFeedback(`[Planificador] Enviando comando programado: ${task.command_text}`, "info");
+      showFeedback(t("tasks.command_sending", { command: task.command_text }), "info");
       try {
         await invoke("enviar_comando", { comando: task.command_text });
       } catch (err) {
-        showFeedback(`[Planificador] Error al enviar comando programado: ${err}`, "error");
+        showFeedback(t("tasks.command_error", { error: err }), "error");
       }
     }
   } else if (task.type === "restart") {
     if (appState.status === "running") {
-      showFeedback("[Planificador] Iniciando ciclo de reinicio automático del servidor...", "info");
       try {
-        // Notificar y esperar 60s
-        await invoke("enviar_comando", { comando: "say El servidor se reiniciará en 60 segundos por mantenimiento programado." });
-        
-        setTimeout(async () => {
-          showFeedback("[Planificador] Apagando el servidor para reinicio...", "info");
-          try {
-            await invoke("detener_servidor");
-            
-            // Bucle para esperar a que esté Offline y volver a iniciarlo
-            const waitAndStart = setInterval(async () => {
-              if (appState.status === "offline") {
-                clearInterval(waitAndStart);
-                showFeedback("[Planificador] Iniciando el servidor nuevamente...", "info");
-                try {
-                  await invoke("iniciar_servidor_actual");
-                } catch (err) {
-                  showFeedback(`[Planificador] Error al volver a iniciar servidor: ${err}`, "error");
-                }
-              }
-            }, 2000);
-          } catch (err) {
-            showFeedback(`[Planificador] Error al detener servidor para reinicio: ${err}`, "error");
-          }
-        }, 60000);
-
+        await scheduleRestart(serverDir);
       } catch (err) {
-        showFeedback(`[Planificador] Error al iniciar reinicio automático: ${err}`, "error");
+        cancelPendingRestart();
+        showFeedback(t("tasks.restart_error", { error: err }), "error");
       }
     }
+  }
+}
+
+/**
+ * Reacciona a los cambios de estado del servidor: lanza las tareas "al iniciar" cuando el
+ * servidor ya acepta comandos y completa un reinicio programado cuando queda offline.
+ */
+export async function handleSchedulerStatus(status) {
+  if (status === "running") {
+    if (pendingRestart?.phase === "starting") cancelPendingRestart();
+    await triggerStartTasks();
+    return;
+  }
+
+  if (status !== "offline" || !pendingRestart) return;
+
+  // Si el servidor se paró durante el aviso (a mano o por un fallo), no se reinicia.
+  if (pendingRestart.phase !== "stopping" || activeServerDir() !== pendingRestart.serverDir) {
+    cancelPendingRestart();
+    return;
+  }
+
+  pendingRestart.phase = "starting";
+  showFeedback(t("tasks.restart_starting"), "info");
+  try {
+    await invoke("iniciar_servidor_actual");
+  } catch (err) {
+    cancelPendingRestart();
+    showFeedback(t("tasks.restart_start_error", { error: err }), "error");
   }
 }
 
 export function startScheduler() {
   if (schedulerIntervalId) clearInterval(schedulerIntervalId);
 
-  console.log("[Scheduler] Iniciando temporizador en segundo plano.");
   schedulerIntervalId = setInterval(async () => {
-    // Solo evaluar si hay una sesión activa abierta en la GUI
-    if (!appState.activeSession) return;
+    if (!isTasksOwner(tasksServerDir)) return;
 
     const now = new Date();
     const nowMs = now.getTime();
@@ -364,7 +442,7 @@ export function startScheduler() {
 
     let tasksModified = false;
 
-    for (const task of configuredTasks) {
+    for (const task of [...configuredTasks]) {
       // 1. Disparador por Intervalo
       if (task.trigger === "interval") {
         const lastExec = task.last_executed || 0;
@@ -373,7 +451,7 @@ export function startScheduler() {
           tasksModified = true;
           await runScheduledTask(task);
         }
-      } 
+      }
       // 2. Disparador por Hora Fija
       else if (task.trigger === "daily" && task.daily_time === hhmm) {
         const lastDateStr = task.last_executed ? new Date(task.last_executed).toDateString() : "";
@@ -392,8 +470,8 @@ export function startScheduler() {
 }
 
 // Disparar las tareas asociadas a la inicialización del servidor (start)
-export async function triggerStartTasks() {
-  for (const task of configuredTasks) {
+async function triggerStartTasks() {
+  for (const task of [...configuredTasks]) {
     if (task.trigger === "start") {
       await runScheduledTask(task);
     }

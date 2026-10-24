@@ -17,18 +17,6 @@
     <link rel="stylesheet" href="css/components.css">
     <link rel="stylesheet" href="css/extensions_custom.css">
 
-    <script>
-    window.onerror = function(msg, url, line, col, error) {
-        var errStr = "ERROR: " + msg + " en " + url + ":" + line + ":" + col + "\n" + (error ? error.stack : "");
-        alert(errStr);
-        document.body.innerHTML += "<div style='position:fixed;top:0;left:0;right:0;background:red;color:white;z-index:9999;padding:10px;font-family:monospace;white-space:pre-wrap;'>" + errStr + "</div>";
-    };
-    window.addEventListener("unhandledrejection", function(e) {
-        var errStr = "PROMISE REJECTION: " + (e.reason ? e.reason.stack || e.reason : e);
-        alert(errStr);
-        document.body.innerHTML += "<div style='position:fixed;top:50px;left:0;right:0;background:orange;color:white;z-index:9999;padding:10px;font-family:monospace;white-space:pre-wrap;'>" + errStr + "</div>";
-    });
-    </script>
     <script type="module" src="js/main.js" defer></script>
 </head>
 
@@ -85,6 +73,18 @@
             <button id="btn-confirm-cancel" class="mc-btn-secondary" type="button" data-i18n="common.cancel">Cancelar</button>
             <button id="btn-confirm-accept" class="mc-btn-primary" type="button" data-i18n="common.accept">Aceptar</button>
         </div>
+    </dialog>
+
+    <dialog id="text-dialog" class="panel"
+        style="margin: auto; max-width: 440px; width: 90%;">
+        <form method="dialog">
+            <label id="text-dialog-label" for="text-dialog-input" style="display: block; margin-bottom: 12px; color: var(--text-secondary); line-height: 1.5;"></label>
+            <input id="text-dialog-input" type="text" autocomplete="off" />
+            <div class="row action-row" style="justify-content: flex-end; gap: 8px; margin-top: 24px;">
+                <button id="btn-text-dialog-cancel" class="mc-btn-secondary" type="button" data-i18n="common.cancel">Cancelar</button>
+                <button class="mc-btn-primary" type="submit" value="ok" data-i18n="common.accept">Aceptar</button>
+            </div>
+        </form>
     </dialog>
 
     <dialog id="extension-versions-dialog" class="panel"

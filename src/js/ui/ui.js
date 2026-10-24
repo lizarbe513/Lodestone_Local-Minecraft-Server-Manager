@@ -1,8 +1,9 @@
 import { appState, statusLabels, connectedPlayers, globals } from "../core/state.js";
 import { els } from "../core/dom.js";
-import { showFeedback, clearLogs, requestConfirm } from "../utils/utils.js";
+import { showFeedback, clearLogs, requestConfirm, escapeHtml } from "../utils/utils.js";
 import { invoke, ask } from "../core/api.js";
 import { updateMetrics, clearMetrics } from "../features/metrics.js";
+import { loadTasks } from "../features/backups.js";
 import { t, onLanguageChange } from "../i18n/i18n.js";
 
 onLanguageChange(() => {
@@ -59,7 +60,7 @@ export function renderJavaOptions(selectedPath = null, targetSelect = null) {
 
   if (appState.javaVersions.length === 0) {
     const option = document.createElement("option");
-    option.textContent = "No se detectaron versiones de Java";
+    option.textContent = t("java.none_detected");
     option.value = "";
     select.appendChild(option);
     select.disabled = true;
@@ -86,7 +87,7 @@ export function renderJavaOptions(selectedPath = null, targetSelect = null) {
 
   if (select === els.javaVersion && els.btnCreateJavaCycle) {
     const activeOption = select.options[select.selectedIndex];
-    els.btnCreateJavaCycle.textContent = activeOption ? activeOption.textContent : "No Java Version Selected";
+    els.btnCreateJavaCycle.textContent = activeOption ? activeOption.textContent : t("java.none_selected");
   }
 }
 
@@ -114,7 +115,7 @@ export async function syncControlConfigForm() {
     els.controlDownloadContainer.style.display = "none";
     els.controlEngineSelect.disabled = true;
     els.controlVersionSelect.disabled = true;
-    els.controlVersionSelect.innerHTML = '<option value="">Cargando versiones...</option>';
+    els.controlVersionSelect.innerHTML = `<option value="">${t("config.loading_versions")}</option>`;
 
     try {
       const engine = await invoke("detectar_motor_servidor", {
@@ -203,7 +204,7 @@ export async function updateServerIdentityBadges(session) {
 
   badges.forEach(b => {
     b.style.display = "inline-flex";
-    b.innerHTML = `<span class="engine-tag ${engine}">${engine.toUpperCase()}</span><span class="version-tag">${version}</span>`;
+    b.innerHTML = `<span class="engine-tag ${escapeHtml(engine)}">${escapeHtml(engine.toUpperCase())}</span><span class="version-tag">${escapeHtml(version)}</span>`;
   });
 }
 
@@ -374,6 +375,7 @@ export function applySnapshot(snapshot) {
   renderActiveSession();
   renderSavedServers();
   setStatus(snapshot.status ?? "offline");
+  loadTasks().catch((err) => console.error(err));
 
   if (!appState.activeSession && appState.currentPage === "control") {
     navigateTo("home");

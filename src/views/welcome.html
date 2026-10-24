@@ -21,24 +21,47 @@
         <div class="welcome-stepper">
             <button type="button" class="welcome-step-tab active" data-step="1" id="tab-welcome-step-1">
                 <span class="step-num">1.</span>
-                <span class="step-name" data-i18n="welcome.step1_tab">Introducción</span>
+                <span class="step-name" data-i18n="welcome.step1_tab">Idioma</span>
             </button>
             <div class="welcome-step-divider">─</div>
             <button type="button" class="welcome-step-tab" data-step="2" id="tab-welcome-step-2">
                 <span class="step-num">2.</span>
-                <span class="step-name" data-i18n="welcome.step2_tab">Entorno Java</span>
+                <span class="step-name" data-i18n="welcome.step2_tab">Introducción</span>
             </button>
             <div class="welcome-step-divider">─</div>
             <button type="button" class="welcome-step-tab" data-step="3" id="tab-welcome-step-3">
                 <span class="step-num">3.</span>
-                <span class="step-name" data-i18n="welcome.step3_tab">Comenzar</span>
+                <span class="step-name" data-i18n="welcome.step3_tab">Entorno Java</span>
+            </button>
+            <div class="welcome-step-divider">─</div>
+            <button type="button" class="welcome-step-tab" data-step="4" id="tab-welcome-step-4">
+                <span class="step-num">4.</span>
+                <span class="step-name" data-i18n="welcome.step4_tab">Tema</span>
+            </button>
+            <div class="welcome-step-divider">─</div>
+            <button type="button" class="welcome-step-tab" data-step="5" id="tab-welcome-step-5">
+                <span class="step-num">5.</span>
+                <span class="step-name" data-i18n="welcome.step5_tab">Comenzar</span>
             </button>
         </div>
 
         <!-- Contenedor de contenido de pasos -->
         <div class="welcome-content-body">
-            <!-- PASO 1: ¿Qué es Lodestone? -->
+            <!-- PASO 1: Idioma -->
             <div id="welcome-step-1-content" class="welcome-step-pane">
+                <div class="welcome-cta-container">
+                    <h3 class="welcome-cta-title" data-i18n="welcome.lang_title">Elige tu idioma</h3>
+                    <p class="hint welcome-cta-subtitle" data-i18n="welcome.lang_subtitle">
+                        Podrás cambiarlo más tarde desde Personalización.
+                    </p>
+                    <div id="welcome-language-options" class="welcome-language-options">
+                        <!-- Inyectado dinámicamente -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- PASO 2: ¿Qué es Lodestone? -->
+            <div id="welcome-step-2-content" class="welcome-step-pane" hidden>
                 <div class="welcome-feature-grid">
                     <div class="welcome-feature-card">
                         <div class="welcome-feature-icon">■</div>
@@ -71,8 +94,8 @@
                 </div>
             </div>
 
-            <!-- PASO 2: Diagnóstico y Requisitos de Java -->
-            <div id="welcome-step-2-content" class="welcome-step-pane" hidden>
+            <!-- PASO 3: Diagnóstico y Requisitos de Java -->
+            <div id="welcome-step-3-content" class="welcome-step-pane" hidden>
                 <div class="welcome-java-box">
                     <div class="welcome-java-header">
                         <h3 style="margin: 0;" data-i18n="welcome.java_title">Diagnóstico del Entorno Java</h3>
@@ -87,8 +110,8 @@
                     <!-- Tarjeta de estado de Java -->
                     <div id="welcome-java-status-card" class="welcome-status-card">
                         <div class="status-indicator-row">
-                            <span id="welcome-java-badge" class="welcome-badge-status status-checking">DETECTANDO...</span>
-                            <span id="welcome-java-count" class="hint">Buscando versiones en el sistema...</span>
+                            <span id="welcome-java-badge" class="welcome-badge-status status-checking" data-i18n="welcome.java_checking">DETECTANDO...</span>
+                            <span id="welcome-java-count" class="hint" data-i18n="welcome.java_searching">Buscando versiones en el sistema...</span>
                         </div>
                         <div id="welcome-java-list" class="welcome-java-installed-list">
                             <!-- Inyectado dinámicamente -->
@@ -99,15 +122,15 @@
                     <div class="welcome-java-guide-grid">
                         <div class="welcome-guide-item">
                             <span class="guide-version">Minecraft 1.20.5+</span>
-                            <span class="guide-java">Requiere <strong>Java 21</strong></span>
+                            <span class="guide-java" data-i18n="welcome.guide_java21">Requiere Java 21</span>
                         </div>
                         <div class="welcome-guide-item">
                             <span class="guide-version">Minecraft 1.18 — 1.20.4</span>
-                            <span class="guide-java">Requiere <strong>Java 17</strong></span>
+                            <span class="guide-java" data-i18n="welcome.guide_java17">Requiere Java 17</span>
                         </div>
                         <div class="welcome-guide-item">
-                            <span class="guide-version">Minecraft 1.16.5 o anterior</span>
-                            <span class="guide-java">Requiere <strong>Java 8 u 11</strong></span>
+                            <span class="guide-version" data-i18n="welcome.guide_old_version">Minecraft 1.16.5 o anterior</span>
+                            <span class="guide-java" data-i18n="welcome.guide_java8">Requiere Java 8 u 11</span>
                         </div>
                     </div>
 
@@ -123,8 +146,19 @@
                 </div>
             </div>
 
-            <!-- PASO 3: Primeros Pasos / Acciones -->
-            <div id="welcome-step-3-content" class="welcome-step-pane" hidden>
+            <!-- PASO 4: Tema -->
+            <div id="welcome-step-4-content" class="welcome-step-pane" hidden>
+                <div class="welcome-cta-container">
+                    <h3 class="welcome-cta-title" data-i18n="welcome.theme_title">Elige el tema</h3>
+                    <p class="hint welcome-cta-subtitle" data-i18n="welcome.theme_subtitle">
+                        Se aplica al instante. Podrás cambiarlo más tarde desde Personalización.
+                    </p>
+                    <div id="welcome-theme-cards" class="welcome-theme-cards"></div>
+                </div>
+            </div>
+
+            <!-- PASO 5: Primeros Pasos / Acciones -->
+            <div id="welcome-step-5-content" class="welcome-step-pane" hidden>
                 <div class="welcome-cta-container">
                     <h3 class="welcome-cta-title" data-i18n="welcome.cta_title">¿Cómo deseas comenzar?</h3>
                     <p class="hint welcome-cta-subtitle" data-i18n="welcome.cta_subtitle">
@@ -160,10 +194,7 @@
 
         <!-- Barra de navegación inferior -->
         <div class="welcome-footer">
-            <label class="welcome-checkbox-label">
-                <input type="checkbox" id="check-welcome-dont-show" checked />
-                <span data-i18n="welcome.dont_show_again">No volver a mostrar esta pantalla al iniciar</span>
-            </label>
+            <span class="hint" id="welcome-step-counter"></span>
 
             <div class="welcome-nav-buttons">
                 <button id="btn-welcome-prev" type="button" class="mc-btn-secondary btn-small" disabled data-i18n="welcome.btn_prev">

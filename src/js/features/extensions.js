@@ -1,6 +1,6 @@
 import { invoke, open } from "../core/api.js";
 import { els } from "../core/dom.js";
-import { showFeedback, requestConfirm, openImageLightbox } from "../utils/utils.js";
+import { showFeedback, requestConfirm, openImageLightbox, escapeHtml, sanitizeHtml } from "../utils/utils.js";
 import { t, onLanguageChange } from "../i18n/i18n.js";
 
 // Variable de estado local para el motor y la categoría activa
@@ -30,15 +30,9 @@ const RECOMMENDED_SLUGS = {
   datapack: ["terralith", "nullscape", "incendium", "towns-and-towers"]
 };
 
-const ENGINE_LABELS = {
-  vanilla: "Vanilla (Solo admite Datapacks)",
-  paper: "Paper / Spigot (Admite Plugins y Datapacks)",
-  purpur: "Purpur (Admite Plugins y Datapacks)",
-  fabric: "Fabric (Admite Mods y Datapacks)",
-  forge: "Forge (Admite Mods)",
-  neoforge: "NeoForge (Admite Mods)",
-  quilt: "Quilt (Admite Mods y Datapacks)"
-};
+const KNOWN_ENGINES = ["vanilla", "paper", "purpur", "fabric", "forge", "neoforge", "quilt"];
+const engineLabel = (engine) =>
+  KNOWN_ENGINES.includes(engine) ? t(`ext.engine_${engine}`) : engine.toUpperCase();
 
 export function setActiveCategory(category) {
   activeCategory = category;
@@ -69,9 +63,9 @@ export async function importLocalExtensions() {
     const selectedPaths = await open({
       directory: false,
       multiple: true,
-      title: `Selecciona ${catLabel} (.jar o .zip) para importar`,
+      title: t("ext.import_dialog_title", { category: catLabel }),
       filters: [
-        { name: "Complementos", extensions: ["jar", "zip"] }
+        { name: t("ext.filter_name"), extensions: ["jar", "zip"] }
       ]
     });
 
@@ -79,13 +73,13 @@ export async function importLocalExtensions() {
     const pathsArray = Array.isArray(selectedPaths) ? selectedPaths : [selectedPaths];
     if (pathsArray.length === 0) return;
 
-    showFeedback(`Importando ${pathsArray.length} archivo(s)...`, "info");
+    showFeedback(t("ext.importing", { count: pathsArray.length }), "info");
     const count = await invoke("importar_extensiones_locales", {
       filePaths: pathsArray,
       extensionType: activeCategory
     });
 
-    showFeedback(`Se importaron ${count} complemento(s) correctamente a ${catLabel}.`, "success");
+    showFeedback(t("ext.imported", { count, category: catLabel }), "success");
     
     // Cambiar a la pestaña instalados para ver de inmediato los complementos
     if (els.tabExtInstalled) {
@@ -94,13 +88,13 @@ export async function importLocalExtensions() {
       loadInstalledExtensions();
     }
   } catch (err) {
-    showFeedback(`Error al importar complementos: ${err.message || err}`, "error");
+    showFeedback(t("ext.import_error", { error: err.message || err }), "error");
   }
 }
 
 export async function initExtensionsPage() {
   try {
-    showFeedback("Agrega complementos para más diversion!", "info");
+    showFeedback(t("ext.opened"), "info");
     const engine = await invoke("detectar_motor_servidor");
     activeEngine = engine;
     
@@ -109,7 +103,7 @@ export async function initExtensionsPage() {
     
     // Configurar etiqueta del motor y versión
     if (els.extensionsEngineHint) {
-      els.extensionsEngineHint.textContent = t("extensions.engine_hint", { engine: ENGINE_LABELS[engine] || engine.toUpperCase() });
+      els.extensionsEngineHint.textContent = t("extensions.engine_hint", { engine: engineLabel(engine) });
     }
 
     const isModsSupported = ["fabric", "forge", "neoforge", "quilt"].includes(engine);
@@ -175,7 +169,7 @@ export async function initExtensionsPage() {
       els.tabViewInstalled.click();
     }
   } catch (err) {
-    showFeedback(`Error al inicializar gestor de extensiones: ${err}`, "error");
+    showFeedback(t("ext.init_error", { error: err }), "error");
   }
 }
 
@@ -221,8 +215,8 @@ export async function loadInstalledExtensions() {
 
       const iconUrl = ext.icon_url || "assets/images/creeper_head.svg";
       card.innerHTML = `
-        <img src="${iconUrl}" />
-        <div class="ext-mod-card-title">${ext.name}</div>
+        <img src="${escapeHtml(iconUrl)}" />
+        <div class="ext-mod-card-title">${escapeHtml(ext.name)}</div>
       `;
 
       card.addEventListener("click", () => {
@@ -241,14 +235,14 @@ export async function loadInstalledExtensions() {
       }
     });
   } catch (err) {
-    els.listInstalledExtensions.innerHTML = `<p class="hint" style="grid-column: span 4; color: var(--error);">Error al cargar extensiones: ${err}</p>`;
+    els.listInstalledExtensions.innerHTML = `<p class="hint" style="grid-column: span 4; color: var(--error);">Error al cargar extensiones: ${escapeHtml(err)}</p>`;
   }
 }
 
 function resetInstalledDetailPanel() {
-  if (els.extInstalledTitle) els.extInstalledTitle.textContent = "Ningún complemento seleccionado";
+  if (els.extInstalledTitle) els.extInstalledTitle.textContent = t("ext.none_selected");
   if (els.extInstalledAuthor) { els.extInstalledAuthor.textContent = ""; els.extInstalledAuthor.style.display = "none"; }
-  if (els.extInstalledDesc) els.extInstalledDesc.textContent = "Selecciona un complemento instalado arriba para gestionarlo.";
+  if (els.extInstalledDesc) els.extInstalledDesc.textContent = t("ext.none_selected_desc");
   if (els.extInstalledThumb) els.extInstalledThumb.style.backgroundImage = "none";
   if (els.switchExtToggle) { els.switchExtToggle.disabled = true; els.switchExtToggle.checked = false; }
   if (els.labelExtToggleState) els.labelExtToggleState.textContent = "Desactivar";
@@ -260,11 +254,11 @@ function updateInstalledDetailPanel(ext) {
   
   if (els.extInstalledTitle) els.extInstalledTitle.textContent = ext.name;
   if (els.extInstalledAuthor) {
-    els.extInstalledAuthor.textContent = `Archivo: ${ext.file_name} ${ext.version ? '| v' + ext.version : ''}`;
+    els.extInstalledAuthor.textContent = t("ext.file_label", { file: ext.file_name }) + (ext.version ? ` | v${ext.version}` : "");
     els.extInstalledAuthor.style.display = "block";
   }
   if (els.extInstalledDesc) {
-    els.extInstalledDesc.textContent = ext.description || "Complemento instalado en el servidor.";
+    els.extInstalledDesc.textContent = ext.description || t("ext.installed_default_desc");
   }
   if (els.extInstalledThumb) {
     if (ext.icon_url) {
@@ -280,10 +274,10 @@ function updateInstalledDetailPanel(ext) {
     els.switchExtToggle.onclick = async () => {
       try {
         const nextState = !(ext.enabled !== false);
-        showFeedback(`${nextState ? 'Activando' : 'Desactivando'} "${ext.name}"...`, "info");
+        showFeedback(t(nextState ? "ext.enabling" : "ext.disabling", { name: ext.name }), "info");
         await invoke("alternar_extension", { fileName: ext.file_name, extensionType: ext.extension_type });
         ext.enabled = nextState;
-        showFeedback(`Complemento "${ext.name}" ${nextState ? 'activado' : 'desactivado'} correctamente.`, "success");
+        showFeedback(t(nextState ? "ext.enabled" : "ext.disabled", { name: ext.name }), "success");
 
         // Mantener la tarjeta visible en pantalla con apariencia apagada/activada
         const cardElem = els.listInstalledExtensions.querySelector(`.ext-mod-card[data-file-name="${ext.file_name}"]`);
@@ -302,7 +296,7 @@ function updateInstalledDetailPanel(ext) {
         // Actualizar el estado del switch y texto
         updateInstalledDetailPanel(ext);
       } catch (err) {
-        showFeedback(`Error al cambiar estado: ${err}`, "error");
+        showFeedback(t("ext.toggle_error", { error: err }), "error");
       }
     };
   }
@@ -413,14 +407,14 @@ async function searchModrinthInternal(query, offsetIndex = 0) {
     
     const response = await fetch(url, {
         headers: {
-            "User-Agent": "norditex/minecraft-server-gui (gemini-agent)"
+            "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)"
         }
     });
 
     if (requestId !== currentSearchRequestId) return; // Descartar petición obsoleta
 
     if (!response.ok) {
-        throw new Error(`Error de Modrinth: ${response.status}`);
+        throw new Error(t("ext.modrinth_error", { status: response.status }));
     }
 
     const data = await response.json();
@@ -459,7 +453,7 @@ async function searchModrinthInternal(query, offsetIndex = 0) {
     }
   } catch (err) {
     if (requestId !== currentSearchRequestId) return;
-    els.listSearchResults.innerHTML = `<p class="hint" style="color: var(--error); text-align: center; margin: 16px 0;">Error de red: ${err.message || err}</p>`;
+    els.listSearchResults.innerHTML = `<p class="hint" style="color: var(--error); text-align: center; margin: 16px 0;">Error de red: ${escapeHtml(err.message || err)}</p>`;
   }
 }
 
@@ -514,14 +508,14 @@ async function searchCurseForgeInternal(query, offsetIndex = 0) {
 
     const response = await fetch(url, {
         headers: {
-            "User-Agent": "norditex/minecraft-server-gui (gemini-agent)"
+            "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)"
         }
     });
 
     if (requestId !== currentSearchRequestId) return; // Descartar petición obsoleta
 
     if (!response.ok) {
-        throw new Error(`Error de CurseForge: ${response.status}`);
+        throw new Error(t("ext.curseforge_error", { status: response.status }));
     }
 
     const resData = await response.json();
@@ -567,7 +561,7 @@ async function searchCurseForgeInternal(query, offsetIndex = 0) {
     }
   } catch (err) {
     if (requestId !== currentSearchRequestId) return;
-    els.listSearchResults.innerHTML = `<p class="hint" style="color: var(--error); text-align: center; margin: 16px 0;">Error de red: ${err.message || err}</p>`;
+    els.listSearchResults.innerHTML = `<p class="hint" style="color: var(--error); text-align: center; margin: 16px 0;">Error de red: ${escapeHtml(err.message || err)}</p>`;
   }
 }
 
@@ -607,7 +601,7 @@ function renderSearchResults(hits, page = 0, query = "", provider = "modrinth") 
   const pageHits = hits.slice(start, start + pageSize);
 
   if (els.extPageIndicator) {
-    els.extPageIndicator.textContent = `Pág. ${currentPageNum} de ${totalPages}`;
+    els.extPageIndicator.textContent = t("common.page_short", { page: currentPageNum, total: totalPages });
   }
 
   if (els.btnExtPagePrev) {
@@ -627,7 +621,7 @@ function renderSearchResults(hits, page = 0, query = "", provider = "modrinth") 
         renderSearchResults(hits, page + 1, query, provider);
       } else if (hasMoreWebResults) {
         els.btnExtPageNext.disabled = true;
-        showFeedback("Cargando más resultados desde internet...", "info");
+        showFeedback(t("ext.loading_more"), "info");
         if (provider === "modrinth") {
           await searchModrinthInternal(query, hits.length);
         } else {
@@ -645,8 +639,8 @@ function renderSearchResults(hits, page = 0, query = "", provider = "modrinth") 
     
     const iconUrl = project.icon_url || "assets/images/creeper_head.svg";
     card.innerHTML = `
-      <img src="${iconUrl}" alt="${project.title}" />
-      <div class="ext-mod-card-title">${project.title}</div>
+      <img src="${escapeHtml(iconUrl)}" alt="${escapeHtml(project.title)}" />
+      <div class="ext-mod-card-title">${escapeHtml(project.title)}</div>
     `;
 
     card.addEventListener("click", () => {
@@ -696,7 +690,7 @@ function updateGalleryUI() {
       els.extPreviewGalleryImg.style.cursor = "zoom-in";
       els.extPreviewGalleryImg.onclick = () => {
         if (item && (item.fullUrl || item.url)) {
-          openImageLightbox(item.fullUrl || item.url, item.title || "Vista Previa de Complemento");
+          openImageLightbox(item.fullUrl || item.url, item.title || t("ext.preview_title"));
         }
       };
     }
@@ -742,7 +736,7 @@ async function loadExtensionGallery(project) {
   try {
     if (project.provider === "modrinth") {
       const res = await fetch(`https://api.modrinth.com/v2/project/${project.project_id}`, {
-        headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" }
+        headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" }
       });
       if (reqId !== previewRequestId) return;
       if (res.ok) {
@@ -752,14 +746,14 @@ async function loadExtensionGallery(project) {
           extGallery = data.gallery.map((g, idx) => ({
             url: g.url,
             fullUrl: g.raw_url || g.url,
-            title: g.title || g.description || `Captura ${idx + 1}`
+            title: g.title || g.description || t("ext.screenshot_n", { n: idx + 1 })
           })).filter(item => item.url);
           project.gallery = data.gallery;
         }
       }
     } else if (project.provider === "curseforge") {
       const res = await fetch(`https://api.curse.tools/v1/cf/mods/${project.project_id}`, {
-        headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" }
+        headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" }
       });
       if (reqId !== previewRequestId) return;
       if (res.ok) {
@@ -789,25 +783,27 @@ function resetPreviewPanel() {
   extGallery = [];
   extGalleryIndex = -1;
   updateGalleryUI();
-  if (els.extPreviewTitle) els.extPreviewTitle.textContent = "Selecciona un complemento";
+  if (els.extPreviewTitle) els.extPreviewTitle.textContent = t("ext.select_one");
   if (els.extPreviewAuthor) { els.extPreviewAuthor.textContent = ""; els.extPreviewAuthor.style.display = "none"; }
-  if (els.extPreviewDesc) els.extPreviewDesc.textContent = "Haz clic en un complemento de la lista para ver sus detalles y descargarlo.";
+  if (els.extPreviewDesc) els.extPreviewDesc.textContent = t("ext.select_one_desc");
   hideVersionsState();
   if (els.btnExtSelectVersion) {
     els.btnExtSelectVersion.disabled = true;
     els.btnExtSelectVersion.onclick = null;
   }
-  if (els.extSelectHint) els.extSelectHint.textContent = "Elige un complemento de la lista";
+  if (els.extSelectHint) els.extSelectHint.textContent = t("ext.select_hint");
 }
 
 function updatePreviewPanel(project) {
   if (els.extPreviewTitle) els.extPreviewTitle.textContent = project.title;
   if (els.extPreviewAuthor) {
-    els.extPreviewAuthor.textContent = project.author ? `Por: ${project.author}` : `Origen: ${project.provider === 'curseforge' ? 'CurseForge' : 'Modrinth'}`;
+    els.extPreviewAuthor.textContent = project.author
+      ? t("common.by_author", { author: project.author })
+      : t("common.source", { source: project.provider === "curseforge" ? "CurseForge" : "Modrinth" });
     els.extPreviewAuthor.style.display = "block";
   }
   if (els.extPreviewDesc) {
-    els.extPreviewDesc.textContent = project.description || "Sin descripción disponible.";
+    els.extPreviewDesc.textContent = project.description || t("common.no_description_available");
   }
 
   loadExtensionGallery(project);
@@ -820,7 +816,7 @@ function updatePreviewPanel(project) {
   }
   if (els.extSelectHint) {
     if (activeEngine === "vanilla" && activeCategory !== "datapack") {
-      els.extSelectHint.textContent = "Servidor Vanilla: Cambia de software para instalar mods/plugins.";
+      els.extSelectHint.textContent = t("ext.vanilla_hint");
       els.extSelectHint.style.color = "#fbbf24";
     } else {
       els.extSelectHint.textContent = `${project.title || "Complemento"} seleccionado`;
@@ -874,11 +870,11 @@ async function showVersionsState(project) {
 
   if (isVanilla && activeCategory !== "datapack") {
     if (els.extVersionsSelect) {
-      els.extVersionsSelect.innerHTML = '<option value="">Incompatible con Vanilla</option>';
+      els.extVersionsSelect.innerHTML = `<option value="">${t("ext.vanilla_incompatible")}</option>`;
       els.extVersionsSelect.disabled = true;
     }
     if (els.extVersionsHint) {
-      els.extVersionsHint.textContent = "Los servidores Vanilla no admiten mods ni plugins. Usa DATAPACKS.";
+      els.extVersionsHint.textContent = t("ext.vanilla_versions_hint");
       els.extVersionsHint.style.color = "#fbbf24";
     }
     if (els.btnExtDownloadVersion) els.btnExtDownloadVersion.disabled = true;
@@ -888,7 +884,7 @@ async function showVersionsState(project) {
   // Funcion interna de carga de versiones para el loader seleccionado
   async function loadVersionsForLoader(loader) {
     if (els.extVersionsSelect) {
-      els.extVersionsSelect.innerHTML = '<option value="">Cargando versiones...</option>';
+      els.extVersionsSelect.innerHTML = `<option value="">${t("config.loading_versions")}</option>`;
     }
     if (els.extVersionsHint) els.extVersionsHint.textContent = "";
 
@@ -909,7 +905,7 @@ async function showVersionsState(project) {
         if (loaders.length > 0) params.push(`loaders=${encodeURIComponent(JSON.stringify(loaders))}`);
         if (activeMcVersion !== "unknown") params.push(`game_versions=${encodeURIComponent(JSON.stringify([activeMcVersion]))}`);
         if (params.length > 0) url += "?" + params.join("&");
-        const res = await fetch(url, { headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" } });
+        const res = await fetch(url, { headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" } });
         if (res.ok) versions = await res.json();
       } else if (project.provider === "curseforge") {
         let url = `https://api.curse.tools/v1/cf/mods/${projectId}/files?`;
@@ -921,7 +917,7 @@ async function showVersionsState(project) {
           if (lt) params.push(`modLoaderType=${lt}`);
         }
         url += params.join("&");
-        const res = await fetch(url, { headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" } });
+        const res = await fetch(url, { headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" } });
         if (res.ok) {
           const data = await res.json();
           const cfLoaders = ["fabric", "forge", "neoforge", "quilt", "bukkit", "spigot", "paper"];
@@ -939,9 +935,9 @@ async function showVersionsState(project) {
       if (els.extVersionsSelect) {
         els.extVersionsSelect.innerHTML = "";
         if (!versions || versions.length === 0) {
-          els.extVersionsSelect.innerHTML = '<option value="">Sin versiones disponibles</option>';
+          els.extVersionsSelect.innerHTML = `<option value="">${t("ext.no_versions")}</option>`;
           if (els.extVersionsHint) {
-            els.extVersionsHint.textContent = "No se encontraron versiones para este loader.";
+            els.extVersionsHint.textContent = t("ext.no_versions_loader");
             els.extVersionsHint.style.color = "#f87171";
           }
         } else {
@@ -956,17 +952,17 @@ async function showVersionsState(project) {
           if (els.extVersionsHint) {
             const loaderLabel = loader.charAt(0).toUpperCase() + loader.slice(1);
             const mcInfo = activeMcVersion !== "unknown" ? ` (MC ${activeMcVersion})` : "";
-            els.extVersionsHint.textContent = `${versions.length} versiones de ${loaderLabel} obtenidas${mcInfo}.`;
+            els.extVersionsHint.textContent = t("ext.versions_found", { count: versions.length, loader: loaderLabel, mc: mcInfo });
             els.extVersionsHint.style.color = "#6ee7b7";
           }
         }
       }
     } catch (err) {
       if (els.extVersionsSelect) {
-        els.extVersionsSelect.innerHTML = `<option value="">Error: ${err.message}</option>`;
+        els.extVersionsSelect.innerHTML = `<option value="">Error: ${escapeHtml(err.message)}</option>`;
       }
       if (els.extVersionsHint) {
-        els.extVersionsHint.textContent = `Error al cargar: ${err.message}`;
+        els.extVersionsHint.textContent = t("ext.versions_error", { error: err.message });
         els.extVersionsHint.style.color = "#f87171";
       }
     }
@@ -1002,13 +998,13 @@ async function showVersionsState(project) {
       els.btnExtDownloadVersion.textContent = "Descargando...";
       try {
         await resolveAndDownloadDependencies(v, project.provider);
-        showFeedback(`Descargando: ${project.title}...`, "info");
+        showFeedback(t("ext.downloading", { name: project.title }), "info");
         await invoke("instalar_extension", {
           downloadUrl: downloadFile.url,
           fileName: downloadFile.filename,
           extensionType: activeCategory
         });
-        showFeedback(`Instalación de "${project.title}" completada.`, "success");
+        showFeedback(t("ext.install_done", { name: project.title }), "success");
         hideVersionsState();
       } catch (err) {
         els.btnExtDownloadVersion.disabled = false;
@@ -1053,8 +1049,8 @@ export async function showPreview(projectId, projectTitle, projectType, provider
   else if (els.extPreviewAuthor) els.extPreviewAuthor.textContent = "";
   els.extPreviewGallery.innerHTML = "";
   els.extPreviewGalleryContainer.hidden = true;
-  els.panelPreviewDesc.innerHTML = "Cargando detalles...";
-  els.extPreviewVersionsList.innerHTML = "Cargando versiones...";
+  els.panelPreviewDesc.textContent = t("ext.loading_details");
+  els.extPreviewVersionsList.textContent = t("config.loading_versions");
 
   // Reset active tab to Description
   els.tabPreviewDesc.classList.add("active");
@@ -1071,13 +1067,13 @@ export async function showPreview(projectId, projectTitle, projectType, provider
       await loadCurseForgePreview(projectId, projectTitle, projectType);
     }
   } catch (err) {
-    els.panelPreviewDesc.textContent = `Error al cargar detalles: ${err.message || err}`;
+    els.panelPreviewDesc.textContent = t("ext.details_error", { error: err.message || err });
   }
 }
 
 async function loadModrinthPreview(projectId, projectTitle, projectType) {
   const res = await fetch(`https://api.modrinth.com/v2/project/${projectId}`, {
-    headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" }
+    headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" }
   });
   if (!res.ok) throw new Error(`Error Modrinth: ${res.status}`);
   const project = await res.json();
@@ -1101,7 +1097,7 @@ async function loadModrinthPreview(projectId, projectTitle, projectType) {
   }
 
   // Render basic markdown description
-  let html = project.body || "No hay descripción disponible.";
+  let html = project.body || t("common.no_description_available");
   html = html
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -1117,7 +1113,7 @@ async function loadModrinthPreview(projectId, projectTitle, projectType) {
 
 async function loadCurseForgePreview(projectId, projectTitle, projectType) {
   const res = await fetch(`https://api.curse.tools/v1/cf/mods/${projectId}`, {
-    headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" }
+    headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" }
   });
   if (!res.ok) throw new Error(`Error CurseForge: ${res.status}`);
   const mod = await res.json();
@@ -1142,13 +1138,17 @@ async function loadCurseForgePreview(projectId, projectTitle, projectType) {
   }
 
   const descRes = await fetch(`https://api.curse.tools/v1/cf/mods/${projectId}/description`, {
-    headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" }
+    headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" }
   });
   if (descRes.ok) {
     const descData = await descRes.json();
-    els.panelPreviewDesc.innerHTML = descData.data || "No hay descripción disponible.";
+    if (descData.data) {
+      els.panelPreviewDesc.replaceChildren(sanitizeHtml(descData.data));
+    } else {
+      els.panelPreviewDesc.textContent = t("common.no_description_available");
+    }
   } else {
-    els.panelPreviewDesc.textContent = data.summary || "No hay descripción disponible.";
+    els.panelPreviewDesc.textContent = data.summary || t("common.no_description_available");
   }
 
   await loadCurseForgeVersions(projectId, projectTitle, projectType);
@@ -1176,14 +1176,14 @@ async function loadModrinthVersions(projectId, projectTitle, projectType) {
     }
 
     const response = await fetch(url, {
-      headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" }
+      headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" }
     });
-    if (!response.ok) throw new Error("No se pudieron obtener las versiones del servidor.");
+    if (!response.ok) throw new Error(t("ext.server_versions_error"));
     const versions = await response.json();
     
     renderVersionsList(versions, "modrinth", projectTitle, projectType);
   } catch (err) {
-    els.extPreviewVersionsList.innerHTML = `<p class="hint" style="color: var(--error);">Error al cargar versiones: ${err.message || err}</p>`;
+    els.extPreviewVersionsList.innerHTML = `<p class="hint" style="color: var(--error);">Error al cargar versiones: ${escapeHtml(err.message || err)}</p>`;
   }
 }
 
@@ -1205,9 +1205,9 @@ async function loadCurseForgeVersions(projectId, projectTitle, projectType) {
     url += queryParams.join("&");
 
     const response = await fetch(url, {
-      headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" }
+      headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" }
     });
-    if (!response.ok) throw new Error("No se pudieron obtener los archivos de CurseForge.");
+    if (!response.ok) throw new Error(t("ext.curseforge_files_error"));
     const resData = await response.json();
     
     const versions = (resData.data || []).map(file => {
@@ -1240,7 +1240,7 @@ async function loadCurseForgeVersions(projectId, projectTitle, projectType) {
 
     renderVersionsList(versions, "curseforge", projectTitle, projectType);
   } catch (err) {
-    els.extPreviewVersionsList.innerHTML = `<p class="hint" style="color: var(--error);">Error al cargar versiones: ${err.message || err}</p>`;
+    els.extPreviewVersionsList.innerHTML = `<p class="hint" style="color: var(--error);">Error al cargar versiones: ${escapeHtml(err.message || err)}</p>`;
   }
 }
 
@@ -1281,8 +1281,8 @@ function renderVersionsList(versions, provider, projectTitle, projectType) {
 
   if (compatibleVersions.length === 0) {
     const loaderInfo = activeCategory === "plugin" ? "Paper/Spigot" : activeEngine.toUpperCase();
-    const mcInfo = activeMcVersion === "unknown" ? "cualquier versión" : `versión ${activeMcVersion}`;
-    els.extPreviewVersionsList.innerHTML = `<p class="hint" style="text-align: center; margin: 16px 0; color: var(--error); font-weight: 500;">No hay versiones disponibles compatibles con tu servidor (${loaderInfo} - Minecraft ${mcInfo}).</p>`;
+    const mcInfo = activeMcVersion === "unknown" ? t("ext.any_version") : t("ext.version_n", { version: activeMcVersion });
+    els.extPreviewVersionsList.innerHTML = `<p class="hint" style="text-align: center; margin: 16px 0; color: var(--error); font-weight: 500;">${escapeHtml(t("ext.no_compatible_versions", { loader: loaderInfo, mc: mcInfo }))}</p>`;
     return;
   }
 
@@ -1325,14 +1325,14 @@ function renderVersionsList(versions, provider, projectTitle, projectType) {
         try {
           await resolveAndDownloadDependencies(v, provider);
           
-          showFeedback(`Descargando complemento principal: ${projectTitle}...`, "info");
+          showFeedback(t("ext.downloading_main", { name: projectTitle }), "info");
           await invoke("instalar_extension", {
             downloadUrl: downloadFile.url,
             fileName: downloadFile.filename,
             extensionType: activeCategory
           });
           
-          showFeedback(`Instalación de "${projectTitle}" completada con éxito.`, "success");
+          showFeedback(t("ext.install_success", { name: projectTitle }), "success");
           els.extensionPreviewDialog.close();
           
           if (activeSubTab === "installed") {
@@ -1341,7 +1341,7 @@ function renderVersionsList(versions, provider, projectTitle, projectType) {
         } catch (err) {
           btnDownload.disabled = false;
           btnDownload.textContent = "Descargar";
-          showFeedback(`Error al descargar: ${err.message || err}`, "error");
+          showFeedback(t("ext.download_error", { error: err.message || err }), "error");
         }
       };
       container.appendChild(btnDownload);
@@ -1362,10 +1362,10 @@ async function resolveAndDownloadDependencies(versionObject, provider) {
     for (const dep of required) {
       if (!dep.project_id) continue;
       
-      showFeedback(`Resolviendo dependencia de Modrinth: ID ${dep.project_id}...`, "info");
+      showFeedback(t("ext.resolving_modrinth_dep", { id: dep.project_id }), "info");
       
       const pRes = await fetch(`https://api.modrinth.com/v2/project/${dep.project_id}`, {
-        headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" }
+        headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" }
       });
       if (!pRes.ok) continue;
       const pData = await pRes.json();
@@ -1387,7 +1387,7 @@ async function resolveAndDownloadDependencies(versionObject, provider) {
       if (queryParams.length > 0) url += `?` + queryParams.join("&");
 
       const vRes = await fetch(url, {
-        headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" }
+        headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" }
       });
       if (!vRes.ok) continue;
       const versions = await vRes.json();
@@ -1409,7 +1409,7 @@ async function resolveAndDownloadDependencies(versionObject, provider) {
       if (compVersion) {
         const file = compVersion.files.find(f => f.primary) || compVersion.files[0];
         if (file) {
-          showFeedback(`Descargando dependencia requerida: ${pData.title}...`, "info");
+          showFeedback(t("ext.downloading_dep", { name: pData.title }), "info");
           await invoke("instalar_extension", {
             downloadUrl: file.url,
             fileName: file.filename,
@@ -1425,10 +1425,10 @@ async function resolveAndDownloadDependencies(versionObject, provider) {
     for (const dep of required) {
       if (!dep.modId) continue;
 
-      showFeedback(`Resolviendo dependencia de CurseForge: ID ${dep.modId}...`, "info");
+      showFeedback(t("ext.resolving_curseforge_dep", { id: dep.modId }), "info");
 
       const pRes = await fetch(`https://api.curse.tools/v1/cf/mods/${dep.modId}`, {
-        headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" }
+        headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" }
       });
       if (!pRes.ok) continue;
       const pResJson = await pRes.json();
@@ -1449,7 +1449,7 @@ async function resolveAndDownloadDependencies(versionObject, provider) {
       url += queryParams.join("&");
 
       const fRes = await fetch(url, {
-        headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" }
+        headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" }
       });
       if (!fRes.ok) continue;
       const fResJson = await fRes.json();
@@ -1472,7 +1472,7 @@ async function resolveAndDownloadDependencies(versionObject, provider) {
       });
 
       if (compFile && compFile.downloadUrl) {
-        showFeedback(`Descargando dependencia requerida: ${pData.name}...`, "info");
+        showFeedback(t("ext.downloading_dep", { name: pData.name }), "info");
         await invoke("instalar_extension", {
           downloadUrl: compFile.downloadUrl,
           fileName: compFile.fileName,

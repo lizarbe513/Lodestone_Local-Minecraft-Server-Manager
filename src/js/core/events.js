@@ -2,7 +2,8 @@ import { listen } from "./api.js";
 import { appState } from "./state.js";
 import { setStatus, updateControls } from "../ui/ui.js";
 import { showFeedback, appendLog } from "../utils/utils.js";
-import { handleServerLogLine } from "../features/server.js";
+import { handleServerLogLine, resetStopRequest } from "../features/server.js";
+import { handleSchedulerStatus } from "../features/backups.js";
 import { t } from "../i18n/i18n.js";
 
 import { initCreateServerEvents } from "../modules/create_server.js";
@@ -18,6 +19,7 @@ export async function registerTauriEvents() {
     if (event.payload.status === "running") {
       showFeedback(t("status.running"), "success");
     } else if (event.payload.status === "offline") {
+      resetStopRequest();
       showFeedback(t("status.offline"), "info");
     } else if (event.payload.status === "starting") {
       showFeedback(t("status.starting"), "info");
@@ -26,6 +28,8 @@ export async function registerTauriEvents() {
       showFeedback(t("terminal.eula_required"), "info");
       updateControls();
     }
+
+    handleSchedulerStatus(event.payload.status).catch((err) => console.error(err));
   });
 
   await listen("server-log", (event) => {
@@ -47,6 +51,7 @@ export function setupEvents() {
     initWelcomeEvents();
   } catch (e) {
     console.error(e);
-    alert("Error en setupEvents: " + e.stack);
+    appendLog("stderr", t("app.setup_error", { error: e.stack || e }));
+    showFeedback(t("app.setup_error", { error: e.message || e }), "error");
   }
 }

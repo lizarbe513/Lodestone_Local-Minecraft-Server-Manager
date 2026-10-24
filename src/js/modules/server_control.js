@@ -2,7 +2,7 @@ import { els } from "../core/dom.js";
 import { appState, globals } from "../core/state.js";
 import { invoke, open, fetchForgeVersions, fetchNeoForgeVersions } from "../core/api.js";
 import { updateControls, navigateTo, applySnapshot } from "../ui/ui.js";
-import { showFeedback, appendLog, normalizeError, requestConfirm } from "../utils/utils.js";
+import { showFeedback, appendLog, normalizeError, requestConfirm, requestText, escapeHtml } from "../utils/utils.js";
 import { t } from "../i18n/i18n.js";
 import { startCurrentServer, stopServer, sendCommand, saveServerConfig, acceptEulaAndRestart, loadAndShowEula, openExistingServer, browseServerJar } from "../features/server.js";
 import { parsePropertiesContent, renderPropertiesUI, buildPropertiesPayload } from "../features/properties.js";
@@ -51,7 +51,7 @@ export function initServerControlEvents() {
   if (els.btnOpenPlayers) {
     els.btnOpenPlayers.addEventListener("click", () => {
       navigateTo("players");
-      showFeedback("Gestión avanzada de jugadores (Archivos locales).", "info");
+      showFeedback(t("ctrl.players_opened"), "info");
       loadAllPlayerLists();
     });
   }
@@ -59,7 +59,7 @@ export function initServerControlEvents() {
   if (els.btnPlayersBack) {
     els.btnPlayersBack.addEventListener("click", () => {
       navigateTo("control");
-      showFeedback("Panel de control del servidor.", "info");
+      showFeedback(t("ctrl.control_opened"), "info");
     });
   }
 
@@ -91,7 +91,7 @@ export function initServerControlEvents() {
   if (els.btnOpenWorlds) {
     els.btnOpenWorlds.addEventListener("click", () => {
       navigateTo("worlds");
-      showFeedback("Gestión de mundos locales.", "info");
+      showFeedback(t("ctrl.worlds_opened"), "info");
       loadWorlds();
     });
   }
@@ -99,7 +99,7 @@ export function initServerControlEvents() {
   if (els.btnWorldsBack) {
     els.btnWorldsBack.addEventListener("click", () => {
       navigateTo("control");
-      showFeedback("Panel de control del servidor.", "info");
+      showFeedback(t("ctrl.control_opened"), "info");
     });
   }
 
@@ -109,21 +109,20 @@ export function initServerControlEvents() {
         const selectedPath = await open({
           directory: false,
           multiple: false,
-          title: "Selecciona el archivo .zip del mundo",
+          title: t("ctrl.pick_world_zip_title"),
           filters: [{ name: "Zip Archive", extensions: ["zip"] }]
         });
 
         if (!selectedPath || Array.isArray(selectedPath)) return;
 
-        const newName = window.prompt("Introduce un nombre para el mundo importado:", "world");
-        if (newName && newName.trim() !== "") {
-          showFeedback(`Importando el mundo "${newName.trim()}" desde archivo... Esto puede tardar unos segundos.`, "info");
-          await invoke("importar_mundo_zip", { zipPath: selectedPath, mundo: newName.trim() });
-          showFeedback(`Mundo "${newName.trim()}" importado correctamente.`, "success");
-          loadWorlds();
-        }
+        const newName = await requestText(t("worlds.import_prompt"), "world");
+        if (!newName) return;
+        showFeedback(t("ctrl.world_importing", { name: newName }), "info");
+        await invoke("importar_mundo_zip", { zipPath: selectedPath, mundo: newName });
+        showFeedback(t("ctrl.world_imported", { name: newName }), "success");
+        loadWorlds();
       } catch (e) {
-        showFeedback(`Error al importar mundo: ${e}`, "error");
+        showFeedback(t("ctrl.world_import_error", { error: e }), "error");
       }
     });
   }
@@ -131,15 +130,14 @@ export function initServerControlEvents() {
   if (els.btnCreateWorld) {
     els.btnCreateWorld.addEventListener("click", async () => {
       try {
-        const newName = window.prompt("Introduce un nombre para el mundo nuevo:", "nuevo_mundo");
-        if (newName && newName.trim() !== "") {
-          showFeedback(`Creando carpeta para nuevo mundo "${newName.trim()}"...`, "info");
-          await invoke("crear_mundo_nuevo", { mundo: newName.trim() });
-          showFeedback(`Mundo "${newName.trim()}" creado. Establécelo como activo para que se genere.`, "success");
-          loadWorlds();
-        }
+        const newName = await requestText(t("worlds.new_prompt"), t("worlds.new_default_name"));
+        if (!newName) return;
+        showFeedback(t("ctrl.world_creating", { name: newName }), "info");
+        await invoke("crear_mundo_nuevo", { mundo: newName });
+        showFeedback(t("ctrl.world_created", { name: newName }), "success");
+        loadWorlds();
       } catch (e) {
-        showFeedback(`Error al crear mundo: ${e}`, "error");
+        showFeedback(t("ctrl.world_create_error", { error: e }), "error");
       }
     });
   }
@@ -193,7 +191,7 @@ export function initServerControlEvents() {
       const dir = els.btnHomeOpenDir.dataset.serverDir;
       if (dir) {
         invoke("abrir_carpeta_por_ruta", { ruta: dir }).catch((e) =>
-          showFeedback("No se pudo abrir el directorio: " + e, "error"),
+          showFeedback(t("ctrl.open_dir_error", { error: e }), "error"),
         );
       }
     });
@@ -215,7 +213,7 @@ export function initServerControlEvents() {
     els.btnHomeOpenLast.addEventListener("click", () => {
       if (!appState.activeSession) return;
       navigateTo("control");
-      showFeedback(`Abriendo el último servidor guardado: ${appState.activeSession.server_name}.`, "info");
+      showFeedback(t("ctrl.opening_last_server", { name: appState.activeSession.server_name }), "info");
     });
   }
 
@@ -223,7 +221,7 @@ export function initServerControlEvents() {
     els.btnControlBack.addEventListener("click", () => {
       if (els.btnControlBack.disabled) return;
       navigateTo("home");
-      showFeedback("Volviste a la pantalla principal.", "info");
+      showFeedback(t("ctrl.back_home"), "info");
     });
   }
 
@@ -391,12 +389,12 @@ export function initServerControlEvents() {
   if (els.btnOpenProperties) {
     els.btnOpenProperties.addEventListener("click", async () => {
       try {
-        showFeedback("Cargando propiedades...", "info");
+        showFeedback(t("ctrl.props_loading"), "info");
         const content = await invoke("leer_server_properties");
         parsePropertiesContent(content);
         renderPropertiesUI();
         navigateTo("properties");
-        showFeedback("Propiedades cargadas.", "success");
+        showFeedback(t("ctrl.props_loaded"), "success");
       } catch (error) {
         const message = normalizeError(error);
         showFeedback(message, "error");
@@ -408,11 +406,11 @@ export function initServerControlEvents() {
   if (els.btnPropertiesSave) {
     els.btnPropertiesSave.addEventListener("click", async () => {
       try {
-        showFeedback("Guardando propiedades...", "info");
+        showFeedback(t("ctrl.props_saving"), "info");
         const newContent = buildPropertiesPayload();
         await invoke("guardar_server_properties", { contenido: newContent });
         navigateTo("control");
-        showFeedback("Propiedades guardadas correctamente.", "success");
+        showFeedback(t("ctrl.props_saved"), "success");
       } catch (error) {
         const message = normalizeError(error);
         showFeedback(message, "error");
@@ -473,7 +471,7 @@ export function initServerControlEvents() {
   if (els.btnExtensionsBack) {
     els.btnExtensionsBack.addEventListener("click", () => {
       navigateTo("control");
-      showFeedback("Panel de control del servidor.", "info");
+      showFeedback(t("ctrl.control_opened"), "info");
     });
   }
 
@@ -487,16 +485,16 @@ export function initServerControlEvents() {
     els.btnDisableClientMods.addEventListener("click", async () => {
       if (!appState.activeSession) return;
       try {
-        showFeedback("Buscando y deshabilitando mods de lado cliente...", "info");
+        showFeedback(t("ctrl.client_mods_scanning"), "info");
         const count = await invoke("deshabilitar_mods_cliente_en_ruta", { serverDir: appState.activeSession.server_dir });
         if (count > 0) {
-          showFeedback(`Se deshabilitaron ${count} mods exclusivos del cliente.`, "success");
+          showFeedback(t("ctrl.client_mods_disabled", { count }), "success");
           loadInstalledExtensions();
         } else {
-          showFeedback("No se encontraron mods de cliente para deshabilitar.", "info");
+          showFeedback(t("ctrl.client_mods_none"), "info");
         }
       } catch (e) {
-        showFeedback(`Error deshabilitando mods de cliente: ${e}`, "error");
+        showFeedback(t("ctrl.client_mods_error", { error: e }), "error");
       }
     });
   }
@@ -809,7 +807,7 @@ export function initServerControlEvents() {
   async function loadControlDownloadVersions() {
     if (!els.controlVersionSelect) return;
     
-    els.controlVersionSelect.innerHTML = '<option value="">Cargando versiones...</option>';
+    els.controlVersionSelect.innerHTML = `<option value="">${t("config.loading_versions")}</option>`;
     els.controlVersionSelect.disabled = true;
 
     const type = els.controlEngineSelect.value;
@@ -818,30 +816,30 @@ export function initServerControlEvents() {
         const res = await fetch("https://fill.papermc.io/v3/projects/paper");
         const data = await res.json();
         const versions = Object.values(data.versions).flat();
-        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${v}">${v}</option>`).join("");
+        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
       } else if (type === "vanilla" || type === "fabric") {
         const res = await fetch("https://launchermeta.mojang.com/mc/game/version_manifest.json");
         const data = await res.json();
         globals.cachedVanillaVersions = data.versions;
         const versions = data.versions.filter(v => v.type === "release");
-        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${v.id}">${v.id}</option>`).join("");
+        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.id)}</option>`).join("");
       } else if (type === "purpur") {
         const res = await fetch("https://api.purpurmc.org/v2/purpur");
         const data = await res.json();
         const versions = [...data.versions].reverse();
-        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${v}">${v}</option>`).join("");
+        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
       } else if (type === "forge") {
         const versions = await fetchForgeVersions();
         globals.cachedForgeVersions = versions;
-        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${v.mcVersion}|${v.forgeVersion}">${v.mcVersion} (${v.forgeVersion})</option>`).join("");
+        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(`${v.mcVersion}|${v.forgeVersion}`)}">${escapeHtml(`${v.mcVersion} (${v.forgeVersion})`)}</option>`).join("");
       } else if (type === "neoforge") {
         const versions = await fetchNeoForgeVersions();
         globals.cachedNeoForgeVersions = versions;
-        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${v.mcVersion}|${v.neoVersion}">${v.mcVersion} (${v.neoVersion})</option>`).join("");
+        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(`${v.mcVersion}|${v.neoVersion}`)}">${escapeHtml(`${v.mcVersion} (${v.neoVersion})`)}</option>`).join("");
       }
       els.controlVersionSelect.disabled = false;
     } catch (e) {
-      els.controlVersionSelect.innerHTML = '<option value="">Error al cargar</option>';
+      els.controlVersionSelect.innerHTML = `<option value="">${t("common.load_error")}</option>`;
       console.error(e);
     }
   }

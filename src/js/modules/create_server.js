@@ -9,9 +9,9 @@ import { isModpackConfirmed } from "./modpacks.js";
 
 export async function loadDownloadVersions() {
   if (!els.selectDownloadVersion) return;
-  els.selectDownloadVersion.innerHTML = '<option value="">Cargando...</option>';
+  els.selectDownloadVersion.innerHTML = `<option value="">${t("common.loading")}</option>`;
   els.selectDownloadVersion.disabled = true;
-  if (els.downloadStatusHint) els.downloadStatusHint.textContent = "Obteniendo versiones desde la red...";
+  if (els.downloadStatusHint) els.downloadStatusHint.textContent = t("create.versions_fetching");
 
   const type = els.btnCreateSoftwareCycle ? els.btnCreateSoftwareCycle.dataset.value : "vanilla";
   try {
@@ -27,7 +27,7 @@ export async function loadDownloadVersions() {
         opt.textContent = v;
         els.selectDownloadVersion.appendChild(opt);
       });
-      if (els.downloadStatusHint) els.downloadStatusHint.textContent = "Versiones de Paper obtenidas correctamente.";
+      if (els.downloadStatusHint) els.downloadStatusHint.textContent = t("create.versions_ok_paper");
     } else if (type === "vanilla") {
       const res = await fetch("https://launchermeta.mojang.com/mc/game/version_manifest.json");
       const data = await res.json();
@@ -41,7 +41,7 @@ export async function loadDownloadVersions() {
         opt.textContent = v.id;
         els.selectDownloadVersion.appendChild(opt);
       });
-      if (els.downloadStatusHint) els.downloadStatusHint.textContent = "Versiones de Vanilla obtenidas correctamente.";
+      if (els.downloadStatusHint) els.downloadStatusHint.textContent = t("create.versions_ok_vanilla");
     } else if (type === "purpur") {
       const res = await fetch("https://api.purpurmc.org/v2/purpur");
       const data = await res.json();
@@ -54,7 +54,7 @@ export async function loadDownloadVersions() {
         opt.textContent = v;
         els.selectDownloadVersion.appendChild(opt);
       });
-      if (els.downloadStatusHint) els.downloadStatusHint.textContent = "Versiones de Purpur obtenidas correctamente.";
+      if (els.downloadStatusHint) els.downloadStatusHint.textContent = t("create.versions_ok_purpur");
     } else if (type === "fabric") {
       const res = await fetch("https://launchermeta.mojang.com/mc/game/version_manifest.json");
       const data = await res.json();
@@ -68,7 +68,7 @@ export async function loadDownloadVersions() {
         opt.textContent = v.id;
         els.selectDownloadVersion.appendChild(opt);
       });
-      if (els.downloadStatusHint) els.downloadStatusHint.textContent = "Versiones de Fabric obtenidas correctamente.";
+      if (els.downloadStatusHint) els.downloadStatusHint.textContent = t("create.versions_ok_fabric");
     } else if (type === "forge") {
       const versions = await fetchForgeVersions();
       globals.cachedForgeVersions = versions;
@@ -79,7 +79,7 @@ export async function loadDownloadVersions() {
         opt.textContent = `${v.mcVersion} (${v.forgeVersion})`;
         els.selectDownloadVersion.appendChild(opt);
       });
-      if (els.downloadStatusHint) els.downloadStatusHint.textContent = "Versiones de Forge obtenidas correctamente.";
+      if (els.downloadStatusHint) els.downloadStatusHint.textContent = t("create.versions_ok_forge");
     } else if (type === "neoforge") {
       const versions = await fetchNeoForgeVersions();
       globals.cachedNeoForgeVersions = versions;
@@ -90,7 +90,7 @@ export async function loadDownloadVersions() {
         opt.textContent = `${v.mcVersion} (${v.neoVersion})`;
         els.selectDownloadVersion.appendChild(opt);
       });
-      if (els.downloadStatusHint) els.downloadStatusHint.textContent = "Versiones de NeoForge obtenidas correctamente.";
+      if (els.downloadStatusHint) els.downloadStatusHint.textContent = t("create.versions_ok_neoforge");
     }
 
     if (appState.selectedModpackId && isModpackConfirmed() && appState.modpackGameVersions) {
@@ -109,7 +109,7 @@ export async function loadDownloadVersions() {
       });
       
       if (removedCount > 0 && removedCount < originalCount && els.downloadStatusHint) {
-        els.downloadStatusHint.textContent += ` (Filtrado para el modpack seleccionado)`;
+        els.downloadStatusHint.textContent += ` ${t("create.versions_filtered")}`;
       }
     }
 
@@ -120,7 +120,7 @@ export async function loadDownloadVersions() {
     }
     
   } catch (err) {
-    els.selectDownloadVersion.innerHTML = '<option value="">Error al cargar</option>';
+    els.selectDownloadVersion.innerHTML = `<option value="">${t("common.load_error")}</option>`;
     if (els.downloadStatusHint) els.downloadStatusHint.textContent = `Error: ${err.message || err}`;
   }
   updateControls();
@@ -133,7 +133,7 @@ export function initCreateServerEvents() {
       appState.pendingCreateFlow = false;
       navigateTo("create");
       showFeedback(
-        "Configura el software, el directorio, el nombre, Java y la RAM del nuevo servidor.",
+        t("create.server_tab_hint"),
         "info",
       );
     });
@@ -190,12 +190,7 @@ export function initCreateServerEvents() {
   }
 
   const gamemodes = ['survival', 'creative', 'adventure', 'spectator'];
-  const gamemodeDescs = {
-    survival: "Consigue recursos, fabrica herramientas, gana niveles de experiencia y cuida tu salud.",
-    creative: "Recursos ilimitados, vuelo libre y destrucción instantánea de bloques.",
-    adventure: "Igual que supervivencia, pero los bloques no se pueden colocar ni romper fácilmente.",
-    spectator: "Puedes volar y ver el mundo sin interactuar con él."
-  };
+  const gamemodeDesc = (mode) => t(`create.gamemode_desc_${mode}`);
 
   if (els.btnCreateGamemodeCycle) {
     els.btnCreateGamemodeCycle.dataset.value = "survival";
@@ -205,18 +200,13 @@ export function initCreateServerEvents() {
         els.btnCreateGamemodeCycle.dataset.value = val;
         els.btnCreateGamemodeCycle.querySelectorAll('.mc-btn-group-item').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
-        els.createGamemodeDesc.textContent = gamemodeDescs[val];
+        els.createGamemodeDesc.textContent = gamemodeDesc(val);
       });
     });
   }
 
   const difficulties = ['peaceful', 'easy', 'normal', 'hard'];
-  const difficultyDescs = {
-    peaceful: "No aparecen monstruos. La salud se regenera automáticamente.",
-    easy: "Aparecen monstruos pero hacen poco daño.",
-    normal: "Aparecen monstruos. Daño estándar.",
-    hard: "Monstruos más agresivos y letales. El hambre puede matarte."
-  };
+  const difficultyDesc = (level) => t(`create.diff_desc_${level}`);
 
   if (els.btnCreateDifficultyCycle) {
     els.btnCreateDifficultyCycle.dataset.value = "normal";
@@ -226,7 +216,7 @@ export function initCreateServerEvents() {
         els.btnCreateDifficultyCycle.dataset.value = val;
         els.btnCreateDifficultyCycle.querySelectorAll('.mc-btn-group-item').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
-        els.createDifficultyDesc.textContent = difficultyDescs[val];
+        els.createDifficultyDesc.textContent = difficultyDesc(val);
       });
     });
   }
@@ -239,7 +229,7 @@ export function initCreateServerEvents() {
           b.classList.toggle('active', b.dataset.value === 'hard');
           b.disabled = true;
         });
-        els.createDifficultyDesc.textContent = difficultyDescs["hard"];
+        els.createDifficultyDesc.textContent = difficultyDesc("hard");
       } else {
         els.btnCreateDifficultyCycle.querySelectorAll('.mc-btn-group-item').forEach(b => {
           b.disabled = false;
@@ -283,14 +273,7 @@ export function initCreateServerEvents() {
     els.radioJarSourceDownload.addEventListener("change", toggleSource);
   }
 
-  const swDescs = {
-    vanilla: "Software oficial de Mojang. Ideal para juego base sin modificaciones.",
-    paper: "Papermc optimizado. Soporta plugins de Bukkit/Spigot.",
-    purpur: "Bifurcación de Paper de alto rendimiento con más de 250 opciones de optimización.",
-    fabric: "Cargador de mods rápido y ligero. Ideal para servidores modded modernos.",
-    forge: "El cargador de mods clásico y robusto para grandes Modpacks.",
-    neoforge: "Bifurcación moderna de Forge con actualizaciones más rápidas e innovadoras."
-  };
+  const swDesc = (software) => t(`create.sw_desc_${software}`);
 
   if (els.btnCreateSoftwareCycle) {
     els.btnCreateSoftwareCycle.dataset.value = "vanilla";
@@ -302,7 +285,7 @@ export function initCreateServerEvents() {
         btn.classList.add('active');
         
         const descEl = document.querySelector("#create-software-desc");
-        if (descEl) descEl.textContent = swDescs[val];
+        if (descEl) descEl.textContent = swDesc(val);
         
         loadDownloadVersions();
       });
@@ -356,7 +339,7 @@ export function initCreateServerEvents() {
       const doBack = () => {
         appState.pendingCreateFlow = false;
         navigateTo("home");
-        showFeedback("Selecciona una opción para continuar.", "info");
+        showFeedback(t("create.select_option"), "info");
 
         setTimeout(() => {
           resetNewServerForm();

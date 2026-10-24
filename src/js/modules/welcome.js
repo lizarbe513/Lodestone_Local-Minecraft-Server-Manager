@@ -3,10 +3,14 @@ import { appState } from "../core/state.js";
 import { invoke } from "../core/api.js";
 import { navigateTo, applySnapshot } from "../ui/ui.js";
 import { resetNewServerForm } from "../features/server.js";
-import { t } from "../i18n/i18n.js";
+import { t, setLanguage, getLanguage, onLanguageChange } from "../i18n/i18n.js";
+import { AVAILABLE_LANGUAGES } from "../i18n/locales/index.js";
+import { renderThemeCards } from "./customization.js";
 import { showFeedback } from "../utils/utils.js";
 
 const STORAGE_WELCOME_SEEN_KEY = "mc_gui_welcome_seen";
+
+const TOTAL_STEPS = 5;
 
 let currentWelcomeStep = 1;
 
@@ -35,45 +39,76 @@ export function renderWelcomeJavaStatus() {
   listEl.innerHTML = "";
 
   if (versions.length > 0) {
-    badge.textContent = `✔ ${t("welcome.java_detected") || "JAVA DETECTADO"}`;
+    badge.textContent = `✔ ${t("welcome.java_detected")}`;
     badge.className = "welcome-badge-status status-success";
     if (countEl) {
-      countEl.textContent = `${versions.length} ${versions.length === 1 ? (t("welcome.java_version_found") || "versión encontrada") : (t("welcome.java_versions_found") || "versiones encontradas")}`;
+      countEl.textContent = `${versions.length} ${versions.length === 1 ? t("welcome.java_version_found") : t("welcome.java_versions_found")}`;
     }
     if (alertEl) alertEl.hidden = true;
 
     for (const v of versions) {
       const item = document.createElement("div");
       item.className = "welcome-java-item";
-      item.innerHTML = `
-        <span class="java-bullet">■</span>
-        <div class="java-details">
-          <span class="java-name">${v.label || "Java Runtime"}</span>
-          <code class="java-path">${v.path}</code>
-        </div>
-      `;
+      const bullet = document.createElement("span");
+      bullet.className = "java-bullet";
+      bullet.textContent = "■";
+      const details = document.createElement("div");
+      details.className = "java-details";
+      const name = document.createElement("span");
+      name.className = "java-name";
+      name.textContent = v.label || "Java Runtime";
+      const path = document.createElement("code");
+      path.className = "java-path";
+      path.textContent = v.path;
+      details.append(name, path);
+      item.append(bullet, details);
       listEl.appendChild(item);
     }
   } else {
-    badge.textContent = `⚠ ${t("welcome.java_none") || "SIN DETECTAR"}`;
+    badge.textContent = `⚠ ${t("welcome.java_none")}`;
     badge.className = "welcome-badge-status status-warning";
     if (countEl) {
-      countEl.textContent = t("welcome.java_none_found") || "No se detectaron ejecutables de Java en PATH";
+      countEl.textContent = t("welcome.java_none_found");
     }
     if (alertEl) alertEl.hidden = false;
 
     const noItem = document.createElement("p");
     noItem.className = "hint";
     noItem.style.margin = "8px 0";
-    noItem.textContent = t("welcome.java_install_hint") || "Instala Java 17 o 21 para correr servidores de Minecraft.";
+    noItem.textContent = t("welcome.java_install_hint");
     listEl.appendChild(noItem);
   }
 }
 
-export function setWelcomeStep(step) {
-  currentWelcomeStep = Math.max(1, Math.min(3, step));
+export function renderWelcomeLanguages() {
+  const container = document.querySelector("#welcome-language-options");
+  if (!container) return;
+  const current = getLanguage();
+  container.innerHTML = "";
+  for (const lang of AVAILABLE_LANGUAGES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `welcome-language-btn ${lang.code === current ? "active" : ""}`;
+    btn.textContent = lang.label;
+    btn.addEventListener("click", () => setLanguage(lang.code));
+    container.appendChild(btn);
+  }
+}
 
-  for (let i = 1; i <= 3; i++) {
+function renderWelcomeNav() {
+  const nextBtn = document.querySelector("#btn-welcome-next");
+  const counter = document.querySelector("#welcome-step-counter");
+  if (nextBtn) {
+    nextBtn.textContent =
+      currentWelcomeStep === TOTAL_STEPS ? t("welcome.btn_finish") : t("welcome.btn_next");
+  }
+  if (counter) counter.textContent = `${currentWelcomeStep} / ${TOTAL_STEPS}`;
+}
+
+export function setWelcomeStep(step) {
+  currentWelcomeStep = Math.max(1, Math.min(TOTAL_STEPS, step));
+
+  for (let i = 1; i <= TOTAL_STEPS; i++) {
     const pane = document.querySelector(`#welcome-step-${i}-content`);
     const tab = document.querySelector(`#tab-welcome-step-${i}`);
     if (pane) pane.hidden = i !== currentWelcomeStep;
@@ -81,23 +116,16 @@ export function setWelcomeStep(step) {
   }
 
   const prevBtn = document.querySelector("#btn-welcome-prev");
-  const nextBtn = document.querySelector("#btn-welcome-next");
 
   if (prevBtn) {
     prevBtn.disabled = currentWelcomeStep === 1;
   }
 
-  if (nextBtn) {
-    if (currentWelcomeStep === 3) {
-      nextBtn.textContent = t("welcome.btn_finish") || "FINALIZAR";
-    } else {
-      nextBtn.textContent = t("welcome.btn_next") || "Siguiente";
-    }
-  }
+  renderWelcomeNav();
 
-  if (currentWelcomeStep === 2) {
-    renderWelcomeJavaStatus();
-  }
+  if (currentWelcomeStep === 1) renderWelcomeLanguages();
+  if (currentWelcomeStep === 3) renderWelcomeJavaStatus();
+  if (currentWelcomeStep === 4) renderThemeCards(document.querySelector("#welcome-theme-cards"));
 }
 
 export function initWelcomeEvents() {
@@ -107,7 +135,13 @@ export function initWelcomeEvents() {
   const createBtn = document.querySelector("#btn-welcome-create-server");
   const openBtn = document.querySelector("#btn-welcome-open-server");
   const rescanJavaBtn = document.querySelector("#btn-welcome-rescan-java");
-  const dontShowCheck = document.querySelector("#check-welcome-dont-show");
+
+  onLanguageChange(() => {
+    renderWelcomeLanguages();
+    renderWelcomeNav();
+    renderWelcomeJavaStatus();
+    renderThemeCards(document.querySelector("#welcome-theme-cards"));
+  });
 
   // Botón en Home para volver a abrir la guía
   const homeWelcomeBtn = document.querySelector("#btn-home-welcome");
@@ -119,7 +153,7 @@ export function initWelcomeEvents() {
   }
 
   // Tabs de pasos interactivos
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= TOTAL_STEPS; i++) {
     const tab = document.querySelector(`#tab-welcome-step-${i}`);
     if (tab) {
       tab.addEventListener("click", () => {
@@ -139,15 +173,13 @@ export function initWelcomeEvents() {
 
   if (nextBtn) {
     nextBtn.addEventListener("click", () => {
-      if (currentWelcomeStep < 3) {
+      if (currentWelcomeStep < TOTAL_STEPS) {
         setWelcomeStep(currentWelcomeStep + 1);
       } else {
         // Finalizar
-        if (dontShowCheck && dontShowCheck.checked) {
-          setWelcomeCompleted(true);
-        }
+        setWelcomeCompleted(true);
         navigateTo("home");
-        showFeedback(t("header.initial_feedback") || "Selecciona una opción para comenzar.", "info");
+        showFeedback(t("header.initial_feedback"), "info");
       }
     });
   }
@@ -155,36 +187,27 @@ export function initWelcomeEvents() {
   // Saltar al inicio
   if (skipBtn) {
     skipBtn.addEventListener("click", () => {
-      if (dontShowCheck && dontShowCheck.checked) {
-        setWelcomeCompleted(true);
-      }
+      setWelcomeCompleted(true);
       navigateTo("home");
-      showFeedback(t("header.initial_feedback") || "Selecciona una opción para comenzar.", "info");
+      showFeedback(t("header.initial_feedback"), "info");
     });
   }
 
   // Crear servidor desde bienvenida
   if (createBtn) {
     createBtn.addEventListener("click", () => {
-      if (dontShowCheck && dontShowCheck.checked) {
-        setWelcomeCompleted(true);
-      }
+      setWelcomeCompleted(true);
       resetNewServerForm();
       appState.pendingCreateFlow = false;
       navigateTo("create");
-      showFeedback(
-        "Configura el software, el directorio, el nombre, Java y la RAM del nuevo servidor.",
-        "info"
-      );
+      showFeedback(t("welcome.create_feedback"), "info");
     });
   }
 
   // Abrir servidor existente desde bienvenida
   if (openBtn) {
     openBtn.addEventListener("click", () => {
-      if (dontShowCheck && dontShowCheck.checked) {
-        setWelcomeCompleted(true);
-      }
+      setWelcomeCompleted(true);
       const homeOpenBtn = document.querySelector("#btn-home-open-existing");
       if (homeOpenBtn) {
         homeOpenBtn.click();
@@ -210,14 +233,6 @@ export function initWelcomeEvents() {
         rescanJavaBtn.disabled = false;
         rescanJavaBtn.textContent = t("welcome.btn_rescan_java") || "Reescanear";
       }
-    });
-  }
-
-  // Checkbox de no volver a mostrar
-  if (dontShowCheck) {
-    dontShowCheck.checked = isWelcomeCompleted();
-    dontShowCheck.addEventListener("change", () => {
-      setWelcomeCompleted(dontShowCheck.checked);
     });
   }
 }

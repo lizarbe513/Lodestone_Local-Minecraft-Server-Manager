@@ -1,4 +1,5 @@
 import { globals } from "./state.js";
+import { t } from "../i18n/i18n.js";
 
 const { invoke } = window.__TAURI__.core;
 
@@ -28,14 +29,14 @@ export async function getFabricDownloadUrl(version) {
   const loaderRes = await fetch(`https://meta.fabricmc.net/v2/versions/loader/${version}`);
   const loaderData = await loaderRes.json();
   if (!loaderData || loaderData.length === 0) {
-    throw new Error("No se encontró ningún loader de Fabric compatible.");
+    throw new Error(t("api.fabric_no_loader"));
   }
   const loaderVersion = loaderData[0].loader.version;
 
   const installerRes = await fetch("https://meta.fabricmc.net/v2/versions/installer");
   const installerData = await installerRes.json();
   if (!installerData || installerData.length === 0) {
-    throw new Error("No se encontró ningún instalador de Fabric.");
+    throw new Error(t("api.fabric_no_installer"));
   }
   const installerVersion = installerData[0].version;
 

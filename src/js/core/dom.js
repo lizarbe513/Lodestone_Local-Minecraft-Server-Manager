@@ -192,6 +192,10 @@ export function initDom() {
   els.confirmMessage = document.querySelector("#confirm-message");
   els.btnConfirmCancel = document.querySelector("#btn-confirm-cancel");
   els.btnConfirmAccept = document.querySelector("#btn-confirm-accept");
+  els.textDialog = document.querySelector("#text-dialog");
+  els.textDialogLabel = document.querySelector("#text-dialog-label");
+  els.textDialogInput = document.querySelector("#text-dialog-input");
+  els.btnTextDialogCancel = document.querySelector("#btn-text-dialog-cancel");
 
   els.btnOpenExtensions = document.querySelector("#btn-open-extensions");
   els.btnExtensionsBack = document.querySelector("#btn-extensions-back");

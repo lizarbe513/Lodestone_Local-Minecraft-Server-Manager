@@ -19,11 +19,11 @@ onLanguageChange(() => {
   renderThemeCards();
 });
 
-export function renderThemeCards() {
-  if (!els.themeCardsContainer) return;
+export function renderThemeCards(container = els.themeCardsContainer) {
+  if (!container) return;
   const currentTheme = getCurrentTheme();
   
-  els.themeCardsContainer.innerHTML = AVAILABLE_THEMES.map(theme => {
+  container.innerHTML = AVAILABLE_THEMES.map(theme => {
     const isActive = theme.id === currentTheme;
     const activeLabel = (t("status.active") || "ACTIVO").toUpperCase();
     const selectLabel = (t("common.accept") || "SELECCIONAR").toUpperCase();
@@ -31,10 +31,10 @@ export function renderThemeCards() {
     return `
       <div class="theme-card ${isActive ? 'active' : ''}" data-theme-id="${theme.id}">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-          <h4 style="margin: 0; color: var(--mc-yellow); font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-title);">${theme.name}</h4>
+          <h4 style="margin: 0; color: var(--mc-yellow); font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-title);">${t(`theme.${theme.id}.name`)}</h4>
           ${isActive ? `<span class="theme-card-badge">${activeLabel}</span>` : ''}
         </div>
-        <p class="hint" style="margin: 6px 0 0 0; font-size: 0.85rem; line-height: 1.35; flex: 1;">${theme.description}</p>
+        <p class="hint" style="margin: 6px 0 0 0; font-size: 0.85rem; line-height: 1.35; flex: 1;">${t(`theme.${theme.id}.desc`)}</p>
         
         <div class="theme-card-bar">
           <div style="flex: 1; background-color: ${theme.previewBg};" title="Fondo"></div>
@@ -49,12 +49,12 @@ export function renderThemeCards() {
     `;
   }).join('');
 
-  els.themeCardsContainer.querySelectorAll('.theme-card').forEach(card => {
+  container.querySelectorAll('.theme-card').forEach(card => {
     card.addEventListener('click', () => {
       const themeId = card.dataset.themeId;
       setTheme(themeId);
-      renderThemeCards();
-      showFeedback(`Tema cambiado a: ${AVAILABLE_THEMES.find(t => t.id === themeId).name}`, "info");
+      renderThemeCards(container);
+      showFeedback(t("custom.theme_changed", { name: t(`theme.${themeId}.name`) }), "info");
     });
   });
 }
@@ -80,7 +80,7 @@ export function initCustomizationEvents() {
       initSfxVolumeControl();
       populateLanguageSelector(els.selectAppLanguage);
       navigateTo("customization");
-      showFeedback("Personaliza la paleta de colores y el volumen de efectos de sonido.", "info");
+      showFeedback(t("custom.opened"), "info");
     });
   }
 
@@ -123,7 +123,7 @@ export function initCustomizationEvents() {
   if (els.checkOverscrollEnabled) {
     els.checkOverscrollEnabled.addEventListener("change", (e) => {
       setOverscrollEnabled(e.target.checked);
-      showFeedback(`Resplandor al scrollear ${e.target.checked ? 'activado' : 'desactivado'}.`, "info");
+      showFeedback(t(e.target.checked ? "custom.overscroll_on" : "custom.overscroll_off"), "info");
     });
   }
 
@@ -141,7 +141,7 @@ export function initCustomizationEvents() {
       const color = btn.getAttribute("data-color");
       setCustomAccent(color);
       if (els.inputCustomAccentColor) els.inputCustomAccentColor.value = color || "#4a8f29";
-      showFeedback(color ? `Color de acento aplicado.` : `Color de acento restablecido al tema.`, "success");
+      showFeedback(t(color ? "custom.accent_applied" : "custom.accent_reset"), "success");
     });
   });
 
@@ -149,7 +149,7 @@ export function initCustomizationEvents() {
     els.selectFontStyle.value = getFontStyle();
     els.selectFontStyle.addEventListener("change", (e) => {
       setFontStyle(e.target.value);
-      showFeedback(`Estilo de fuente cambiado a ${e.target.value === "modern" ? "Moderna Sans" : "Pixel Arcade"}.`, "info");
+      showFeedback(t("custom.font_changed", { name: e.target.value === "modern" ? "Moderna Sans" : "Pixel Arcade" }), "info");
     });
   }
 
@@ -157,14 +157,14 @@ export function initCustomizationEvents() {
     els.selectFontScale.value = getFontScale();
     els.selectFontScale.addEventListener("change", (e) => {
       setFontScale(e.target.value);
-      showFeedback(`Escala de texto ajustada a ${e.target.value}.`, "info");
+      showFeedback(t("custom.scale_changed", { value: e.target.value }), "info");
     });
   }
 
   if (els.selectAppLanguage) {
     els.selectAppLanguage.addEventListener("change", (e) => {
       setLanguage(e.target.value);
-      showFeedback(`Idioma cambiado / Language changed.`, "success");
+      showFeedback(t("custom.language_changed"), "success");
     });
   }
 }

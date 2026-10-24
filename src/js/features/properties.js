@@ -1,5 +1,6 @@
 import { globals, PROPERTY_GROUPS, EXCLUDED_PROPERTIES } from "../core/state.js";
 import { els } from "../core/dom.js";
+import { t } from "../i18n/i18n.js";
 
 export function parsePropertiesContent(content) {
   globals.rawPropertiesLines = content.split('\n');
@@ -42,7 +43,7 @@ export function renderPropertiesUI() {
   const groupsToRender = Object.assign({}, PROPERTY_GROUPS);
   const renderedKeys = new Set();
   
-  const gameGroups = ["Mundo y Generación", "Reglas del Juego", "Generación de Entidades", "Mundo (Avanzado)", "Paquetes de Recursos"];
+  const gameGroups = ["world", "rules", "entities", "world_advanced", "resource_packs"];
 
   for (const [groupName, keys] of Object.entries(groupsToRender)) {
     const validKeys = keys.filter(k => !EXCLUDED_PROPERTIES.includes(k));
@@ -53,7 +54,7 @@ export function renderPropertiesUI() {
     panel.style.marginBottom = '0';
 
     const heading = document.createElement('h3');
-    heading.textContent = groupName;
+    heading.textContent = t(`props.group_${groupName}`);
     heading.style.marginTop = '0';
     panel.appendChild(heading);
 
@@ -87,7 +88,7 @@ export function renderPropertiesUI() {
     panel.className = 'panel';
     panel.style.marginBottom = '0';
     const heading = document.createElement('h3');
-    heading.textContent = 'Otras configuraciones';
+    heading.textContent = t("props.other_settings");
     heading.style.marginTop = '0';
     panel.appendChild(heading);
 

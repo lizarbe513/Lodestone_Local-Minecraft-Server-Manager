@@ -265,6 +265,8 @@
 
 .welcome-step-tab {
     display: flex;
+    flex-shrink: 1;
+    min-width: 0;
     align-items: center;
     gap: 8px;
     background: transparent;
@@ -595,6 +597,43 @@
 }
 
 /* Pie de Navegación */
+.welcome-language-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+}
+
+.welcome-language-btn {
+    padding: 22px 14px;
+    font-size: 1.15rem;
+    background: var(--bg-panel, rgba(0, 0, 0, 0.25));
+    color: var(--text-primary);
+    border: 2px solid var(--mc-border);
+    border-bottom-width: 4px;
+    cursor: pointer;
+}
+
+.welcome-language-btn:hover {
+    border-color: var(--mc-green);
+}
+
+.welcome-language-btn:active,
+.welcome-language-btn.active {
+    border-color: var(--mc-green);
+    border-bottom-width: 2px;
+    transform: translateY(2px);
+    color: var(--mc-yellow);
+    background: rgba(74, 143, 41, 0.15);
+}
+
+.welcome-theme-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+}
+
 .welcome-footer {
     display: flex;
     justify-content: space-between;
@@ -625,6 +664,17 @@
 }
 
 @media (max-width: 860px) {
+    .welcome-stepper {
+        gap: 4px;
+        padding: 10px 8px;
+    }
+    .welcome-step-tab {
+        padding: 6px 8px;
+    }
+    .welcome-step-tab:not(.active) .step-name,
+    .welcome-step-divider {
+        display: none;
+    }
     .welcome-feature-grid,
     .welcome-java-guide-grid {
         grid-template-columns: 1fr;

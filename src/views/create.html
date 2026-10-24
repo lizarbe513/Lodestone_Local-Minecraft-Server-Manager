@@ -16,7 +16,7 @@
             <div class="create-basic-panel">
                 <div class="create-top-form">
                     <div class="field-group">
-                        <label for="server-name"><span data-i18n="create.server_name_label">Nombre del servidor</span> <span class="required-asterisk" title="Campo obligatorio">*</span></label>
+                        <label for="server-name"><span data-i18n="create.server_name_label">Nombre del servidor</span> <span class="required-asterisk" title="Campo obligatorio" data-i18n-title="common.required_field">*</span></label>
                         <input id="server-name" type="text" placeholder="Ejemplo: survival-amigos" data-i18n-ph="create.server_name_ph" autocomplete="off" />
                         <p class="hint field-hint-sm" data-i18n="create.folder_name_hint">Se usará para el nombre de la carpeta.</p>
                     </div>
@@ -121,7 +121,7 @@
                             </div>
 
                             <div class="field-group full-width" id="section-jar-local" hidden>
-                                <label for="server-jar-path"><span data-i18n="create.select_jar_label">Seleccionar archivo (.jar)</span> <span class="required-asterisk" title="Campo obligatorio">*</span></label>
+                                <label for="server-jar-path"><span data-i18n="create.select_jar_label">Seleccionar archivo (.jar)</span> <span class="required-asterisk" title="Campo obligatorio" data-i18n-title="common.required_field">*</span></label>
                                 <div class="row responsive-row">
                                     <input id="server-jar-path" type="text" placeholder="Aún no has seleccionado un archivo .jar" data-i18n-ph="create.no_jar_selected" readonly />
                                     <button id="btn-select-server-jar" type="button" class="mc-btn-primary" data-i18n="create.btn_select_jar">Examinar</button>
@@ -141,7 +141,7 @@
                                     </div>
                                 </div>
                                 <div>
-                                    <label for="download-software-version"><span data-i18n="create.version_label">Versión</span> <span class="required-asterisk" title="Campo obligatorio">*</span></label>
+                                    <label for="download-software-version"><span data-i18n="create.version_label">Versión</span> <span class="required-asterisk" title="Campo obligatorio" data-i18n-title="common.required_field">*</span></label>
                                     <select id="download-software-version" class="mc-select" style="width: 100%;">
                                         <option value="" data-i18n="create.loading_versions">Cargando versiones...</option>
                                     </select>
@@ -150,7 +150,7 @@
                             </div>
 
                             <div class="field-group full-width">
-                                <label><span data-i18n="create.java_version_label">Versión de Java</span> <span class="required-asterisk" title="Campo obligatorio">*</span></label>
+                                <label><span data-i18n="create.java_version_label">Versión de Java</span> <span class="required-asterisk" title="Campo obligatorio" data-i18n-title="common.required_field">*</span></label>
                                 <select id="java-version" style="display: none;"></select>
                                 <button type="button" id="btn-create-java-cycle" class="mc-cycle-btn" style="width: 100%;">Java: Cargando...</button>
                             </div>
@@ -158,7 +158,7 @@
 
                         <div class="col-right">
                             <div class="field-group full-width">
-                                <label for="server-parent-dir"><span data-i18n="create.base_dir_label">Directorio base</span> <span class="required-asterisk" title="Campo obligatorio">*</span></label>
+                                <label for="server-parent-dir"><span data-i18n="create.base_dir_label">Directorio base</span> <span class="required-asterisk" title="Campo obligatorio" data-i18n-title="common.required_field">*</span></label>
                                 <div class="row responsive-row">
                                     <input id="server-parent-dir" type="text" placeholder="Selecciona la ruta donde se guardará" data-i18n-ph="create.select_folder_ph" readonly />
                                     <button id="btn-select-server-parent-dir" type="button" class="mc-btn-primary" data-i18n="create.btn_select_dir">Examinar</button>
@@ -166,7 +166,7 @@
                             </div>
 
                             <div class="field-group">
-                                <label for="memory-gb"><span data-i18n="create.ram_label">RAM asignada (GB)</span> <span class="required-asterisk" title="Campo obligatorio">*</span></label>
+                                <label for="memory-gb"><span data-i18n="create.ram_label">RAM asignada (GB)</span> <span class="required-asterisk" title="Campo obligatorio" data-i18n-title="common.required_field">*</span></label>
                                 <div class="mc-stepper">
                                     <button type="button" class="mc-btn-primary btn-small mc-stepper-btn" id="btn-memory-gb-dec">-</button>
                                     <input id="memory-gb" class="mc-stepper-input" type="number" min="1" step="1" value="4" />

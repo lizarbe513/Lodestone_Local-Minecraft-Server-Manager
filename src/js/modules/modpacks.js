@@ -1,8 +1,9 @@
 import { els } from "../core/dom.js";
 import { appState } from "../core/state.js";
 import { invoke, open } from "../core/api.js";
-import { openImageLightbox } from "../utils/utils.js";
+import { openImageLightbox, escapeHtml } from "../utils/utils.js";
 import { loadDownloadVersions } from "./create_server.js";
+import { t } from "../i18n/i18n.js";
 
 let modpackHits = [];
 let currentModpackPage = 0;
@@ -68,7 +69,7 @@ export const doSearch = async () => {
     await renderModpackPage();
   } catch (err) {
     if (els.createModpackSearchResults) {
-      els.createModpackSearchResults.innerHTML = `<p class="hint" style="grid-column: span 3; color: var(--error);">Error al buscar modpacks: ${err}</p>`;
+      els.createModpackSearchResults.innerHTML = `<p class="hint" style="grid-column: span 3; color: var(--error);">Error al buscar modpacks: ${escapeHtml(err)}</p>`;
     }
   }
 };
@@ -89,7 +90,7 @@ const fetchModpackBatch = async (offset = 0) => {
         title: h.name,
         project_type: "modpack",
         downloads: h.downloadCount,
-        description: h.summary || "Sin descripción.",
+        description: h.summary || t("common.no_description"),
         author: h.authors && h.authors[0] ? h.authors[0].name : "",
         icon_url: h.logo ? h.logo.url : null,
         slug: h.slug,
@@ -106,7 +107,7 @@ const fetchModpackBatch = async (offset = 0) => {
       const queryPart = currentModpackQuery ? `query=${encodeURIComponent(currentModpackQuery)}&` : '';
       const indexPart = currentModpackQuery ? `index=relevance` : `index=downloads`;
       const url = `https://api.modrinth.com/v2/search?${queryPart}facets=[["project_type:modpack"]]&limit=${FETCH_BATCH_SIZE}&offset=${offset}&${indexPart}`;
-      const response = await fetch(url, { headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" } });
+      const response = await fetch(url, { headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" } });
       const data = await response.json();
 
       totalModpackHits = data.total_hits || (data.hits ? data.hits.length : 0);
@@ -142,12 +143,12 @@ const renderModpackPage = async () => {
   els.createModpackSearchResults.innerHTML = "";
 
   if (modpackHits.length === 0) {
-    els.createModpackSearchResults.innerHTML = '<p class="hint" style="grid-column: span 3; text-align: center;">No se encontraron modpacks.</p>';
-    if (els.labelModpackPage) els.labelModpackPage.textContent = `Página 1 de 1`;
+    els.createModpackSearchResults.innerHTML = `<p class="hint" style="grid-column: span 3; text-align: center;">${t("modpack.no_results")}</p>`;
+    if (els.labelModpackPage) els.labelModpackPage.textContent = t("common.page", { page: 1, total: 1 });
     return;
   }
 
-  if (els.labelModpackPage) els.labelModpackPage.textContent = `Página ${currentModpackPage + 1} de ${totalPages}`;
+  if (els.labelModpackPage) els.labelModpackPage.textContent = t("common.page", { page: currentModpackPage + 1, total: totalPages });
 
   const start = currentModpackPage * MODPACKS_PER_PAGE;
   const pageHits = modpackHits.slice(start, start + MODPACKS_PER_PAGE);
@@ -156,8 +157,8 @@ const renderModpackPage = async () => {
     const div = document.createElement("div");
     div.className = "extension-card";
     div.innerHTML = `
-      ${modpack.icon_url ? `<img src="${modpack.icon_url}" style="width: 64px; height: 64px; image-rendering: pixelated; border-radius: 4px; box-shadow: 0 4px 0 #111; flex-shrink: 0;" />` : `<div style="width: 64px; height: 64px; background: rgba(0,0,0,0.6); border-radius: 4px; box-shadow: 0 4px 0 #111; flex-shrink: 0;"></div>`}
-      <div style="font-weight: bold; font-size: 1.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;">${modpack.title}</div>
+      ${modpack.icon_url ? `<img src="${escapeHtml(modpack.icon_url)}" style="width: 64px; height: 64px; image-rendering: pixelated; border-radius: 4px; box-shadow: 0 4px 0 #111; flex-shrink: 0;" />` : `<div style="width: 64px; height: 64px; background: rgba(0,0,0,0.6); border-radius: 4px; box-shadow: 0 4px 0 #111; flex-shrink: 0;"></div>`}
+      <div style="font-weight: bold; font-size: 1.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;">${escapeHtml(modpack.title)}</div>
     `;
     div.addEventListener("click", () => selectModpack(modpack, div));
 
@@ -194,10 +195,10 @@ export const clearModpackSelection = () => {
     
     if (els.createModpackLocalPath) els.createModpackLocalPath.value = "";
     
-    if (els.createModpackTitle) els.createModpackTitle.textContent = "Ningún modpack seleccionado";
+    if (els.createModpackTitle) els.createModpackTitle.textContent = t("modpack.none_selected");
     if (els.createModpackAuthor) els.createModpackAuthor.style.display = "none";
     if (els.createModpackDesc) {
-      els.createModpackDesc.textContent = "Selecciona un modpack de la lista para continuar.";
+      els.createModpackDesc.textContent = t("modpack.none_selected_desc");
       els.createModpackDesc.style.display = "block";
     }
     
@@ -218,11 +219,11 @@ export const clearModpackSelection = () => {
       });
     }
     
-    if (els.modpackSelectedTitleLeft) els.modpackSelectedTitleLeft.textContent = "Título del Modpack";
-    if (els.modpackSelectedAuthorLeft) els.modpackSelectedAuthorLeft.textContent = "Por: Creador";
-    if (els.modpackSelectedTitleFinal) els.modpackSelectedTitleFinal.textContent = "Título";
-    if (els.modpackSelectedAuthorFinal) els.modpackSelectedAuthorFinal.textContent = "Creado por: Creador";
-    if (els.modpackSelectedDescFinal) els.modpackSelectedDescFinal.textContent = "Descripción...";
+    if (els.modpackSelectedTitleLeft) els.modpackSelectedTitleLeft.textContent = t("modpack.title_placeholder");
+    if (els.modpackSelectedAuthorLeft) els.modpackSelectedAuthorLeft.textContent = t("modpack.author_placeholder");
+    if (els.modpackSelectedTitleFinal) els.modpackSelectedTitleFinal.textContent = t("modpack.title_placeholder");
+    if (els.modpackSelectedAuthorFinal) els.modpackSelectedAuthorFinal.textContent = t("modpack.author_placeholder");
+    if (els.modpackSelectedDescFinal) els.modpackSelectedDescFinal.textContent = t("modpack.desc_placeholder");
     if (els.modpackSelectedThumbnailFinal) els.modpackSelectedThumbnailFinal.style.backgroundImage = "none";
 
     syncSoftwareCycleWithModpack();
@@ -247,7 +248,7 @@ const updateGalleryUI = () => {
       els.createModpackGalleryImg.src = imgData.url;
       els.createModpackGalleryImg.onclick = () => {
         if (imgData && (imgData.fullUrl || imgData.url)) {
-          openImageLightbox(imgData.fullUrl || imgData.url, imgData.title || "Vista Previa de Modpack");
+          openImageLightbox(imgData.fullUrl || imgData.url, imgData.title || t("modpack.preview_title"));
         }
       };
     }
@@ -281,14 +282,14 @@ const selectModpack = async (modpack, div) => {
   if (els.createModpackAuthor) {
     const author = modpack.author || modpack.publisher || "";
     if (author) {
-      els.createModpackAuthor.textContent = `Creado por: ${author}`;
+      els.createModpackAuthor.textContent = t("modpack.created_by", { author });
       els.createModpackAuthor.style.display = "block";
     } else {
       els.createModpackAuthor.style.display = "none";
     }
   }
   if (els.createModpackDesc) {
-    els.createModpackDesc.textContent = modpack.description || "Sin descripción.";
+    els.createModpackDesc.textContent = modpack.description || t("common.no_description");
     els.createModpackDesc.style.display = "block";
   }
   if (els.createModpackGalleryImgWrapper) els.createModpackGalleryImgWrapper.style.display = "none";
@@ -405,8 +406,8 @@ const selectModpack = async (modpack, div) => {
       }
 
       const [projRes, versionsRes] = await Promise.all([
-          fetch(`https://api.modrinth.com/v2/project/${modpack.project_id}`, { headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" } }),
-          fetch(`https://api.modrinth.com/v2/project/${modpack.project_id}/version`, { headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" } })
+          fetch(`https://api.modrinth.com/v2/project/${modpack.project_id}`, { headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" } }),
+          fetch(`https://api.modrinth.com/v2/project/${modpack.project_id}/version`, { headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" } })
       ]);
       
       if (projRes.ok) {
@@ -483,7 +484,7 @@ export function initModpacksEvents() {
       els.btnModpackProviderCycle.dataset.provider = activeModpackProvider;
       els.btnModpackProviderCycle.textContent = activeModpackProvider === "modrinth" ? "Modrinth" : "CurseForge";
       if (els.inputCreateModpackSearch) {
-        els.inputCreateModpackSearch.placeholder = `Buscar modpacks en ${els.btnModpackProviderCycle.textContent}...`;
+        els.inputCreateModpackSearch.placeholder = t("modpack.search_ph", { provider: els.btnModpackProviderCycle.textContent });
       }
       doSearch();
     });
@@ -546,14 +547,14 @@ export function initModpacksEvents() {
         if (els.modpackSelectedTitleLeft) els.modpackSelectedTitleLeft.textContent = currentModpackData.title;
         const authorName = currentModpackData.author || currentModpackData.publisher || "Desconocido";
         if (els.modpackSelectedAuthorLeft) {
-            els.modpackSelectedAuthorLeft.textContent = `Creado por: ${authorName}`;
+            els.modpackSelectedAuthorLeft.textContent = t("modpack.created_by", { author: authorName });
         }
         if (els.modpackSelectedAuthorFinal) {
-            els.modpackSelectedAuthorFinal.textContent = `Creado por: ${authorName}`;
+            els.modpackSelectedAuthorFinal.textContent = t("modpack.created_by", { author: authorName });
         }
         const providerName = currentModpackData.provider === "curseforge" ? "CurseForge" : "Modrinth";
-        if (els.modpackSelectedSourceLabel) els.modpackSelectedSourceLabel.textContent = `Origen: ${providerName}`;
-        if (els.modpackSelectedDescFinal) els.modpackSelectedDescFinal.textContent = `Soportado en: ${appState.modpackLoaders && appState.modpackLoaders.length > 0 ? appState.modpackLoaders.join(', ') : 'Información de versión'}.\nPulsa "Configurar" para continuar.`;
+        if (els.modpackSelectedSourceLabel) els.modpackSelectedSourceLabel.textContent = t("common.source", { source: providerName });
+        if (els.modpackSelectedDescFinal) els.modpackSelectedDescFinal.textContent = t("modpack.supported_on", { loaders: appState.modpackLoaders && appState.modpackLoaders.length > 0 ? appState.modpackLoaders.join(', ') : t("modpack.version_info") });
         
         if (els.modpackSelectedThumbnailFinal) {
             if (currentModpackData.icon_url) {
@@ -591,7 +592,7 @@ export function initModpacksEvents() {
       const selected = await open({
         multiple: false,
         filters: [{ name: 'Modpacks', extensions: ['zip', 'mrpack'] }],
-        title: "Seleccionar archivo de Modpack",
+        title: t("modpack.pick_file_title"),
       });
       if (selected) {
         els.createModpackLocalPath.value = selected;
@@ -602,10 +603,10 @@ export function initModpacksEvents() {
         
         const fileName = selected.split(/[\/\\]/).pop();
         if (els.modpackSelectedTitleFinal) els.modpackSelectedTitleFinal.textContent = fileName;
-        if (els.modpackSelectedSourceLabel) els.modpackSelectedSourceLabel.textContent = "Origen: Archivo Local";
+        if (els.modpackSelectedSourceLabel) els.modpackSelectedSourceLabel.textContent = t("modpack.source_local");
         
         if (selected.endsWith(".mrpack")) {
-          if (els.modpackSelectedDescFinal) els.modpackSelectedDescFinal.textContent = "Modpack local (.mrpack). Extrayendo información...";
+          if (els.modpackSelectedDescFinal) els.modpackSelectedDescFinal.textContent = t("modpack.local_mrpack_reading");
           
           try {
             const mrpackIndexRaw = await invoke("parse_mrpack", { path: selected });
@@ -659,22 +660,22 @@ export function initModpacksEvents() {
 
             // 1. Título izquierdo: Nombre del lanzador de mods
             if (els.modpackSelectedTitleLeft) {
-              els.modpackSelectedTitleLeft.textContent = loaderName !== "Desconocido" ? loaderName : "Lanzador de mods";
+              els.modpackSelectedTitleLeft.textContent = loaderName !== "Desconocido" ? loaderName : t("modpack.mod_loader");
             }
 
             // 2. Autor izquierdo: Versión del modpack
             const modpackVersion = mrpackIndex.versionId || mrpackIndex.version_id || mrpackIndex.version || "1.0.0";
             if (els.modpackSelectedAuthorLeft) {
-              els.modpackSelectedAuthorLeft.textContent = `Versión: ${modpackVersion}`;
+              els.modpackSelectedAuthorLeft.textContent = t("modpack.version_label", { version: modpackVersion });
             }
 
             // 3. Autor principal: Nombre del lanzador
             if (els.modpackSelectedAuthorFinal) {
-              els.modpackSelectedAuthorFinal.textContent = loaderName !== "Desconocido" ? loaderName : "Lanzador de mods";
+              els.modpackSelectedAuthorFinal.textContent = loaderName !== "Desconocido" ? loaderName : t("modpack.mod_loader");
             }
 
             // 4. Descripción: summary del archivo index.json
-            const summaryText = mrpackIndex.summary || mrpackIndex.description || "Modpack local sin resumen especificado.";
+            const summaryText = mrpackIndex.summary || mrpackIndex.description || t("modpack.local_no_summary");
             if (els.modpackSelectedDescFinal) {
               els.modpackSelectedDescFinal.textContent = summaryText;
             }
@@ -704,7 +705,7 @@ export function initModpacksEvents() {
             }
           } catch (e) {
             console.error(e);
-            if (els.modpackSelectedDescFinal) els.modpackSelectedDescFinal.textContent = `Error al leer .mrpack: ${e}. Se intentará instalar de todos modos al crear.`;
+            if (els.modpackSelectedDescFinal) els.modpackSelectedDescFinal.textContent = t("modpack.mrpack_read_error", { error: e });
           }
         } else {
           appState.selectedModpackId = "local_zip";
@@ -714,10 +715,10 @@ export function initModpacksEvents() {
           appState.mrpackToInstall = null;
           appState.localZipModpackPath = selected; 
           
-          if (els.modpackSelectedTitleLeft) els.modpackSelectedTitleLeft.textContent = "Personalizado";
-          if (els.modpackSelectedAuthorLeft) els.modpackSelectedAuthorLeft.textContent = "Versión: Local";
-          if (els.modpackSelectedAuthorFinal) els.modpackSelectedAuthorFinal.textContent = "Personalizado";
-          if (els.modpackSelectedDescFinal) els.modpackSelectedDescFinal.textContent = "Modpack local (.zip). Se extraerá en el servidor al crear.\nPulsa \"Configurar\" para continuar.";
+          if (els.modpackSelectedTitleLeft) els.modpackSelectedTitleLeft.textContent = t("modpack.custom");
+          if (els.modpackSelectedAuthorLeft) els.modpackSelectedAuthorLeft.textContent = t("modpack.version_label", { version: t("modpack.local") });
+          if (els.modpackSelectedAuthorFinal) els.modpackSelectedAuthorFinal.textContent = t("modpack.custom");
+          if (els.modpackSelectedDescFinal) els.modpackSelectedDescFinal.textContent = t("modpack.local_zip_desc");
         }
         
         modpackConfirmed = true;

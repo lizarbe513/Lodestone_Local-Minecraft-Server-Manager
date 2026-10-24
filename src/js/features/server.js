@@ -1,16 +1,15 @@
 import { invoke, open, getPaperDownloadUrl, getVanillaDownloadUrl, getPurpurDownloadUrl, getFabricDownloadUrl, getForgeDownloadUrl, getNeoForgeDownloadUrl } from "../core/api.js";
 import { els } from "../core/dom.js";
 import { appState, connectedPlayers } from "../core/state.js";
-import { triggerStartTasks } from "./backups.js";
 import { navigateTo, updateControls, applySnapshot, renderJavaOptions, renderPlayersList } from "../ui/ui.js";
-import { showFeedback, clearLogs, suggestedServerName, normalizeError, appendLog, normalizeMessage, showLoadingOverlay, hideLoadingOverlay } from "../utils/utils.js";
+import { showFeedback, clearLogs, suggestedServerName, normalizeError, appendLog, normalizeMessage, showLoadingOverlay, hideLoadingOverlay, requestConfirm } from "../utils/utils.js";
 import { t } from "../i18n/i18n.js";
 
 export function collectNewServerPayload() {
   const memoryGb = Number.parseInt(els.memoryGb.value, 10);
 
   if (!Number.isFinite(memoryGb) || memoryGb <= 0) {
-    throw new Error("La RAM debe ser un valor en GB mayor que cero.");
+    throw new Error(t("srv.ram_invalid"));
   }
 
   const maxPlayers = Number.parseInt(els.createMaxPlayers.value, 10);
@@ -65,7 +64,7 @@ export function resetNewServerForm() {
     els.btnCreateGamemodeCycle.querySelectorAll('.mc-btn-group-item').forEach(b => {
       b.classList.toggle('active', b.dataset.value === 'survival');
     });
-    els.createGamemodeDesc.textContent = "Consigue recursos, fabrica herramientas, gana niveles de experiencia y cuida tu salud.";
+    els.createGamemodeDesc.textContent = t("create.gamemode_desc_survival");
   }
   if (els.btnCreateDifficultyCycle) {
     els.btnCreateDifficultyCycle.dataset.value = "normal";
@@ -73,7 +72,7 @@ export function resetNewServerForm() {
       b.classList.toggle('active', b.dataset.value === 'normal');
       b.disabled = false;
     });
-    els.createDifficultyDesc.textContent = "Aparecen monstruos. Daño estándar.";
+    els.createDifficultyDesc.textContent = t("create.diff_desc_normal");
   }
   if (els.btnCreateSoftwareCycle) {
     els.btnCreateSoftwareCycle.dataset.value = "vanilla";
@@ -81,7 +80,7 @@ export function resetNewServerForm() {
       b.classList.toggle('active', b.dataset.value === 'vanilla');
     });
     const descEl = document.querySelector("#create-software-desc");
-    if (descEl) descEl.textContent = "Software oficial de Mojang. Ideal para juego base sin modificaciones.";
+    if (descEl) descEl.textContent = t("create.sw_desc_vanilla");
   }
   if (els.createMaxPlayers) els.createMaxPlayers.value = "20";
   if (els.createOnlineMode) els.createOnlineMode.checked = true;
@@ -100,7 +99,7 @@ export async function browseServerJar(targetInput = null) {
   const selectedPath = await open({
     directory: false,
     multiple: false,
-    title: "Selecciona el archivo .jar del servidor",
+    title: t("srv.pick_jar_title"),
     filters: [{ name: "Java Archive", extensions: ["jar"] }],
   });
 
@@ -127,7 +126,7 @@ export async function browseServerParentDir() {
     directory: true,
     multiple: false,
     defaultPath: currentDir || savedParentDir,
-    title: "Selecciona el directorio donde se creará la carpeta del servidor",
+    title: t("srv.pick_parent_title"),
   });
 
   if (!selectedPath || Array.isArray(selectedPath)) {
@@ -144,7 +143,7 @@ export async function openExistingServer() {
     directory: true,
     multiple: false,
     defaultPath: appState.activeSession?.server_dir || undefined,
-    title: "Selecciona la carpeta de un servidor existente",
+    title: t("srv.pick_existing_title"),
   });
 
   if (!selectedPath || Array.isArray(selectedPath)) {
@@ -158,7 +157,7 @@ export async function openExistingServer() {
   });
   applySnapshot(snapshot);
   navigateTo("control");
-  showFeedback("Servidor existente abierto correctamente.", "success");
+  showFeedback(t("srv.existing_opened"), "success");
 }
 
 export async function createServer() {
@@ -203,7 +202,7 @@ export async function createServer() {
         if (mrpackIndex.dependencies.forge) { engine = "forge"; engineVer = mrpackIndex.dependencies.forge; }
         else if (mrpackIndex.dependencies.neoforge) { engine = "neoforge"; engineVer = mrpackIndex.dependencies.neoforge; }
         
-        showFeedback(`Motor detectado en mrpack local: ${engine} ${engineVer || ''}. Preparando motor...`, "info");
+        showFeedback(t("srv.mrpack_engine_local", { engine, version: engineVer || '' }), "info");
         let url = "";
         let jarName = "";
         if (engine === "fabric") {
@@ -217,8 +216,7 @@ export async function createServer() {
           jarName = `neoforge-${engineVer}-installer.jar`;
         }
         
-        const tempDest = payload.parent_dir + (payload.parent_dir.endsWith("/") || payload.parent_dir.endsWith("\\") ? "" : "/") + "temp_" + jarName;
-        await invoke("descargar_servidor_jar", { url: url, destino: tempDest });
+        const tempDest = await invoke("descargar_servidor_jar", { url: url, carpeta: payload.parent_dir, nombre: "temp_" + jarName });
         payload.server_jar_path = tempDest;
         
         appState.mrpackToInstall = {
@@ -228,7 +226,7 @@ export async function createServer() {
           parentDir: payload.parent_dir
         };
       } else if (appState.selectedModpackId === "local_zip") {
-        showFeedback("Preparando servidor para modpack local (.zip)...", "info");
+        showFeedback(t("srv.preparing_local_zip"), "info");
         const software = els.btnCreateSoftwareCycle.dataset.value;
         const version = els.selectDownloadVersion.value;
         let url = "";
@@ -255,12 +253,11 @@ export async function createServer() {
           jarName = `neoforge-${version}-installer.jar`;
         }
         
-        const tempDest = payload.parent_dir + (payload.parent_dir.endsWith("/") || payload.parent_dir.endsWith("\\") ? "" : "/") + "temp_" + jarName;
-        await invoke("descargar_servidor_jar", { url, destino: tempDest });
+        const tempDest = await invoke("descargar_servidor_jar", { url: url, carpeta: payload.parent_dir, nombre: "temp_" + jarName });
         payload.server_jar_path = tempDest;
         payload.minecraft_version = version.includes('|') ? version.split('|')[0] : version;
       } else if (appState.mrpackToInstall && appState.mrpackToInstall.url && (appState.mrpackToInstall.url.includes("curse") || appState.mrpackToInstall.url.includes("forgecdn") || /^\d+$/.test(appState.selectedModpackId))) {
-        showFeedback("Descargando software de servidor y modpack de CurseForge...", "info");
+        showFeedback(t("srv.downloading_curseforge"), "info");
         const software = els.btnCreateSoftwareCycle.dataset.value;
         const version = els.selectDownloadVersion.value;
         let url = "";
@@ -289,41 +286,38 @@ export async function createServer() {
         }
 
         if (url) {
-          const tempDest = payload.parent_dir + (payload.parent_dir.endsWith("/") || payload.parent_dir.endsWith("\\") ? "" : "/") + "temp_" + jarName;
-          showFeedback(`Descargando ${software} ${version}...`, "info");
-          await invoke("descargar_servidor_jar", { url, destino: tempDest });
+          showFeedback(t("srv.downloading_software", { software, version }), "info");
+          const tempDest = await invoke("descargar_servidor_jar", { url: url, carpeta: payload.parent_dir, nombre: "temp_" + jarName });
           payload.server_jar_path = tempDest;
         }
 
         payload.minecraft_version = version.includes('|') ? version.split('|')[0] : version;
 
         const modpackZipName = appState.mrpackToInstall.filename || "curseforge_modpack.zip";
-        const tempZipDest = payload.parent_dir + (payload.parent_dir.endsWith("/") || payload.parent_dir.endsWith("\\") ? "" : "/") + "temp_" + modpackZipName;
-        showFeedback(`Descargando archivo de modpack (${modpackZipName})...`, "info");
-        await invoke("descargar_servidor_jar", { url: appState.mrpackToInstall.url, destino: tempZipDest });
+        showFeedback(t("srv.downloading_modpack_file", { name: modpackZipName }), "info");
+        const tempZipDest = await invoke("descargar_servidor_jar", { url: appState.mrpackToInstall.url, carpeta: payload.parent_dir, nombre: "temp_" + modpackZipName });
         appState.localZipModpackPath = tempZipDest;
         appState.mrpackToInstall = null;
       } else {
-        showFeedback("Obteniendo información del modpack...", "info");
+        showFeedback(t("srv.fetching_modpack_info"), "info");
         const urlVersion = `https://api.modrinth.com/v2/project/${appState.selectedModpackId}/version`;
-        const response = await fetch(urlVersion, { headers: { "User-Agent": "norditex/minecraft-server-gui (gemini-agent)" } });
+        const response = await fetch(urlVersion, { headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" } });
         const versions = await response.json();
         
         const selectedSoftware = els.btnCreateSoftwareCycle.dataset.value;
         const validVersions = versions.filter(v => v.loaders.includes(selectedSoftware));
         
         if (validVersions.length === 0) {
-            throw new Error(`Este modpack no tiene ninguna versión compatible con ${selectedSoftware}.`);
+            throw new Error(t("srv.modpack_no_compatible", { software: selectedSoftware }));
         }
         
         const bestVersion = validVersions.find(v => v.files.some(f => f.primary && f.filename.endsWith(".mrpack"))) || validVersions[0];
         const mrpackFile = bestVersion.files.find(f => f.filename.endsWith(".mrpack")) || bestVersion.files[0];
         
-        const tempMrpack = payload.parent_dir + (payload.parent_dir.endsWith("/") || payload.parent_dir.endsWith("\\") ? "" : "/") + mrpackFile.filename;
-        showFeedback(`Descargando modpack ${mrpackFile.filename}...`, "info");
-        await invoke("descargar_servidor_jar", { url: mrpackFile.url, destino: tempMrpack });
+        showFeedback(t("srv.downloading_modpack", { name: mrpackFile.filename }), "info");
+        const tempMrpack = await invoke("descargar_servidor_jar", { url: mrpackFile.url, carpeta: payload.parent_dir, nombre: mrpackFile.filename });
         
-        showFeedback("Procesando modpack...", "info");
+        showFeedback(t("srv.processing_modpack"), "info");
         const mrpackIndexRaw = await invoke("parse_mrpack", { path: tempMrpack });
         const mrpackIndex = JSON.parse(mrpackIndexRaw);
         
@@ -335,7 +329,7 @@ export async function createServer() {
         if (mrpackIndex.dependencies.forge) { engine = "forge"; engineVer = mrpackIndex.dependencies.forge; }
         else if (mrpackIndex.dependencies.neoforge) { engine = "neoforge"; engineVer = mrpackIndex.dependencies.neoforge; }
         
-        showFeedback(`Motor detectado: ${engine} ${engineVer || ''}. Preparando motor...`, "info");
+        showFeedback(t("srv.engine_detected", { engine, version: engineVer || '' }), "info");
         let url = "";
         let jarName = "";
         if (engine === "fabric") {
@@ -349,8 +343,7 @@ export async function createServer() {
           jarName = `neoforge-${engineVer}-installer.jar`;
         }
         
-        const tempDest = payload.parent_dir + (payload.parent_dir.endsWith("/") || payload.parent_dir.endsWith("\\") ? "" : "/") + "temp_" + jarName;
-        await invoke("descargar_servidor_jar", { url: url, destino: tempDest });
+        const tempDest = await invoke("descargar_servidor_jar", { url: url, carpeta: payload.parent_dir, nombre: "temp_" + jarName });
         payload.server_jar_path = tempDest;
         
         appState.mrpackToInstall = {
@@ -362,12 +355,12 @@ export async function createServer() {
       }
     } catch (err) {
       appState.pendingCreateFlow = false;
-      showFeedback(`Error procesando modpack: ${err.message || err}`, "error");
+      showFeedback(t("srv.modpack_error", { error: err.message || err }), "error");
       appendLog("stderr", err.message || err);
       return;
     }
   } else if (isDownload) {
-    showFeedback("Obteniendo información de descarga...", "info");
+    showFeedback(t("srv.fetching_download_info"), "info");
     const software = els.btnCreateSoftwareCycle.dataset.value;
     const version = els.selectDownloadVersion.value;
     let url = "";
@@ -401,25 +394,23 @@ export async function createServer() {
         jarName = `neoforge-${cleanNeo}-installer.jar`;
       }
 
-      if (!url) throw new Error("No se pudo obtener la URL de descarga.");
+      if (!url) throw new Error(t("srv.download_url_error"));
 
       const safeJarName = jarName.replace(/[^a-zA-Z0-9_\.\-]/g, "_");
-      const tempDest = payload.parent_dir + (payload.parent_dir.endsWith("/") || payload.parent_dir.endsWith("\\") ? "" : "/") + "temp_" + safeJarName;
-      showFeedback(`Descargando ${software} ${version}... Esto puede tardar dependiendo de tu conexión.`, "info");
-
-      await invoke("descargar_servidor_jar", { url: url, destino: tempDest });
+      showFeedback(t("srv.downloading_software_slow", { software, version }), "info");
+      const tempDest = await invoke("descargar_servidor_jar", { url: url, carpeta: payload.parent_dir, nombre: "temp_" + safeJarName });
 
       payload.server_jar_path = tempDest;
     } catch (err) {
       appState.pendingCreateFlow = false;
-      showFeedback(`Error durante la descarga: ${err.message || err}`, "error");
+      showFeedback(t("srv.download_error", { error: err.message || err }), "error");
       appendLog("stderr", err.message || err);
       return;
     }
   }
 
-  showFeedback("Creando servidor...", "info");
-  showLoadingOverlay("Creando e iniciando servidor", "Este proceso podría demorar unos minutos si se están instalando dependencias de Forge o descargando librerías...");
+  showFeedback(t("srv.creating"), "info");
+  showLoadingOverlay(t("srv.creating_title"), t("srv.creating_desc"));
   
   let snapshot;
   try {
@@ -435,12 +426,11 @@ export async function createServer() {
   applySnapshot(snapshot);
   
   if (appState.mrpackToInstall) {
-    showFeedback("Extrayendo overrides y descargando mods del modpack...", "info");
+    showFeedback(t("srv.extracting_overrides"), "info");
     const mr = appState.mrpackToInstall;
-    const serverDir = mr.parentDir + (mr.parentDir.endsWith("/") || mr.parentDir.endsWith("\\") ? "" : "/") + mr.serverName;
     
     try {
-      await invoke("extract_mrpack_overrides", { path: mr.mrpackPath, destDir: serverDir });
+      await invoke("extract_mrpack_overrides", { path: mr.mrpackPath });
       
       let downloaded = 0;
       const clientPatterns = [
@@ -460,71 +450,70 @@ export async function createServer() {
       });
       
       for (const file of filesToDownload) {
-        const url = file.downloads[0];
-        const dest = serverDir + "/" + file.path;
-        showFeedback(`Descargando mod ${downloaded + 1}/${filesToDownload.length}...`, "info");
-        await invoke("descargar_servidor_jar", { url, destino: dest });
+        showFeedback(t("srv.downloading_mod_n", { current: downloaded + 1, total: filesToDownload.length }), "info");
+        // El backend valida la ruta, el dominio y el hash antes de escribir.
+        await invoke("descargar_archivo_modpack", {
+          ruta: file.path,
+          urls: file.downloads || [],
+          hashes: file.hashes || {},
+        });
         downloaded++;
       }
       
       try {
-        const disabledCount = await invoke("deshabilitar_mods_cliente_en_ruta", { serverDir });
+        const disabledCount = await invoke("deshabilitar_mods_cliente_en_ruta");
         if (disabledCount > 0) {
-          showFeedback(`Se deshabilitaron ${disabledCount} mods exclusivos del cliente en el servidor.`, "info");
+          showFeedback(t("srv.client_mods_disabled", { count: disabledCount }), "info");
         }
       } catch (e) {
         console.warn("No se pudieron deshabilitar mods de cliente:", e);
       }
       
-      showFeedback("Modpack instalado correctamente. Iniciando servidor...", "success");
-      showLoadingOverlay("Iniciando servidor...", "Espera mientras arranca el motor del juego.");
+      showFeedback(t("srv.modpack_installed"), "success");
+      showLoadingOverlay(t("srv.starting"), t("srv.starting_engine_desc"));
       await invoke("iniciar_servidor_actual");
       hideLoadingOverlay();
       
     } catch(e) {
       hideLoadingOverlay();
-      showFeedback("Error instalando mods del modpack: " + (e.message || e), "error");
+      showFeedback(t("srv.modpack_mods_error", { error: e.message || e }), "error");
     }
     appState.mrpackToInstall = null;
   } else if (appState.localZipModpackPath) {
-    showFeedback("Extrayendo archivos del modpack local (.zip)...", "info");
+    showFeedback(t("srv.extracting_local_zip"), "info");
     const zipPath = appState.localZipModpackPath;
-    const serverDir = payload.parent_dir + (payload.parent_dir.endsWith("/") || payload.parent_dir.endsWith("\\") ? "" : "/") + payload.server_name;
     try {
-      await invoke("extraer_zip", { path: zipPath, destDir: serverDir });
+      await invoke("extraer_zip", { path: zipPath });
       try {
-        const disabledCount = await invoke("deshabilitar_mods_cliente_en_ruta", { serverDir });
+        const disabledCount = await invoke("deshabilitar_mods_cliente_en_ruta");
         if (disabledCount > 0) {
-          showFeedback(`Se deshabilitaron ${disabledCount} mods exclusivos del cliente en el servidor.`, "info");
+          showFeedback(t("srv.client_mods_disabled", { count: disabledCount }), "info");
         }
       } catch (e) {
         console.warn("No se pudieron deshabilitar mods de cliente:", e);
       }
-      showFeedback("Modpack local (.zip) extraído correctamente. Iniciando servidor...", "success");
-      showLoadingOverlay("Iniciando servidor...", "Espera mientras arranca el motor del juego.");
+      showFeedback(t("srv.local_zip_extracted"), "success");
+      showLoadingOverlay(t("srv.starting"), t("srv.starting_engine_desc"));
       await invoke("iniciar_servidor_actual");
       hideLoadingOverlay();
     } catch(e) {
       hideLoadingOverlay();
-      showFeedback("Error extrayendo modpack local: " + (e.message || e), "error");
+      showFeedback(t("srv.local_zip_error", { error: e.message || e }), "error");
     }
     appState.localZipModpackPath = null;
   }
   
   appState.pendingCreateFlow = false;
   navigateTo("control");
-  showFeedback("Servidor creado y listo. Revisa la terminal.", "success");
+  showFeedback(t("srv.created"), "success");
 }
 
 export async function startCurrentServer() {
   appState.pendingCreateFlow = false;
   clearLogs();
-  showFeedback("Iniciando servidor...", "info");
+  showFeedback(t("srv.starting"), "info");
   
-  // Disparar las tareas programadas de tipo "Al iniciar"
-  triggerStartTasks();
-
-  showLoadingOverlay("Iniciando servidor...", "El servidor se está ejecutando en segundo plano.");
+  showLoadingOverlay(t("srv.starting"), t("srv.starting_background_desc"));
   let snapshot;
   try {
     snapshot = await invoke("iniciar_servidor_actual");
@@ -536,9 +525,34 @@ export async function startCurrentServer() {
   applySnapshot(snapshot);
 }
 
+// Marca cuándo se envió `stop`; si el usuario vuelve a pulsar Detener y el servidor
+// sigue vivo, se ofrece forzar el cierre (por si `stop` no responde).
+let stopRequestedAt = 0;
+const FORCE_STOP_AFTER_MS = 5000;
+
+export function resetStopRequest() {
+  stopRequestedAt = 0;
+}
+
 export async function stopServer() {
-  showFeedback("Enviando señal de apagado al servidor...", "info");
+  if (stopRequestedAt && Date.now() - stopRequestedAt > FORCE_STOP_AFTER_MS) {
+    requestConfirm(t("control.force_stop_title"), t("control.force_stop_message"), {
+      type: "danger",
+      acceptText: t("control.force_stop_accept"),
+      action: async () => {
+        try {
+          await invoke("forzar_detencion_servidor");
+        } catch (error) {
+          showFeedback(normalizeError(error), "error");
+        }
+      },
+    });
+    return;
+  }
+
+  showFeedback(t("srv.stopping"), "info");
   await invoke("detener_servidor");
+  stopRequestedAt = stopRequestedAt || Date.now();
 }
 
 export async function sendCommand() {
@@ -553,8 +567,8 @@ export async function sendCommand() {
 }
 
 export async function continueAfterEulaAcceptance() {
-  showFeedback("Aceptando EULA y reiniciando servidor...", "info");
-  showLoadingOverlay("Reiniciando...", "Aceptando el EULA y preparando el arranque.");
+  showFeedback(t("srv.accepting_eula"), "info");
+  showLoadingOverlay(t("srv.restarting_title"), t("srv.accepting_eula_desc"));
   let snapshot;
   try {
     snapshot = await invoke("aceptar_eula_y_reiniciar");
@@ -568,13 +582,13 @@ export async function continueAfterEulaAcceptance() {
 
 export async function saveServerConfig() {
   if (!appState.activeSession) {
-    showFeedback("No hay un servidor activo para configurar.", "info");
+    showFeedback(t("srv.no_active_server"), "info");
     return;
   }
 
   const memoryGb = Number.parseInt(els.controlMemoryGb.value, 10);
   if (!Number.isFinite(memoryGb) || memoryGb <= 0) {
-    showFeedback("La RAM debe ser un valor en GB mayor que cero.", "error");
+    showFeedback(t("srv.ram_invalid"), "error");
     return;
   }
 
@@ -582,12 +596,12 @@ export async function saveServerConfig() {
   const isDownload = els.controlSourceDownload && els.controlSourceDownload.checked;
 
   if (isDownload) {
-    showFeedback("Preparando descarga del software...", "info");
+    showFeedback(t("srv.preparing_download"), "info");
     const software = els.controlEngineSelect.value;
     const version = els.controlVersionSelect.value;
 
     if (!version) {
-      showFeedback("Por favor, selecciona una versión para descargar.", "error");
+      showFeedback(t("srv.select_version"), "error");
       return;
     }
 
@@ -616,17 +630,16 @@ export async function saveServerConfig() {
         jarName = `neoforge-${version}-installer.jar`;
       }
 
-      if (!url) throw new Error("No se pudo obtener la URL de descarga.");
+      if (!url) throw new Error(t("srv.download_url_error"));
 
       const serverDir = appState.activeSession.server_dir;
-      const tempDest = serverDir + (serverDir.endsWith("/") || serverDir.endsWith("\\") ? "" : "/") + "temp_" + jarName;
-      
-      showFeedback(`Descargando ${software} ${version}... Esto puede tardar dependiendo de tu conexión.`, "info");
-      await invoke("descargar_servidor_jar", { url: url, destino: tempDest });
+            
+      showFeedback(t("srv.downloading_software_slow", { software, version }), "info");
+      const tempDest = await invoke("descargar_servidor_jar", { url: url, carpeta: serverDir, nombre: "temp_" + jarName });
       
       jarSelection = tempDest;
     } catch (err) {
-      showFeedback(`Error durante la descarga: ${err.message || err}`, "error");
+      showFeedback(t("srv.download_error", { error: err.message || err }), "error");
       appendLog("stderr", err.message || err);
       return;
     }
@@ -652,15 +665,15 @@ export async function saveServerConfig() {
     });
     applySnapshot(snapshot);
     navigateTo("control");
-    showFeedback("Configuración guardada correctamente.", "success");
+    showFeedback(t("srv.config_saved"), "success");
   } catch (err) {
-    showFeedback(`Error al guardar configuración: ${err}`, "error");
+    showFeedback(t("srv.config_save_error", { error: err }), "error");
   }
 }
 
 export async function acceptEulaAndRestart() {
   if (!appState.eulaPending) {
-    showFeedback("No hay un EULA pendiente por aceptar.", "info");
+    showFeedback(t("srv.no_eula_pending"), "info");
     return;
   }
 
@@ -675,7 +688,7 @@ export async function acceptEulaAndRestart() {
 }
 
 export async function loadAndShowEula() {
-  els.eulaTextContainer.textContent = "Cargando el acuerdo de licencia (EULA) desde internet...";
+  els.eulaTextContainer.textContent = t("srv.eula_loading");
   els.checkboxAcceptEula.checked = false;
   els.checkboxAcceptEula.disabled = true;
   els.checkboxAcceptEula.style.cursor = "not-allowed";
@@ -684,7 +697,7 @@ export async function loadAndShowEula() {
   const hint = document.querySelector("#eula-scroll-hint");
   const label = document.querySelector("#label-accept-eula");
   if (hint) {
-    hint.innerHTML = '<span>Desplázate hasta el final del texto para habilitar la opción de aceptación.</span>';
+    hint.textContent = t("eula.scroll_hint");
     hint.style.color = "#fbbf24";
   }
   if (label) {
@@ -711,7 +724,10 @@ export async function loadAndShowEula() {
           label.style.color = "#ffffff";
         }
         if (hint) {
-          hint.innerHTML = '<span style="color: var(--mc-green, #22c55e); font-weight: bold;">Has llegado al final del acuerdo. Ya puedes activar la opción para continuar.</span>';
+          const done = document.createElement("span");
+          done.style.cssText = "color: var(--mc-green, #22c55e); font-weight: bold;";
+          done.textContent = t("eula.scroll_done");
+          hint.replaceChildren(done);
         }
       }
     };
@@ -721,34 +737,33 @@ export async function loadAndShowEula() {
     setTimeout(checkScrollBottom, 100);
   } catch (error) {
     const message = normalizeError(error);
-    showFeedback(`Error al obtener el EULA: ${message}`, "error");
-    els.eulaTextContainer.textContent = "Error al descargar el EULA de Minecraft. Por favor, asegúrate de estar conectado a internet o inténtalo de nuevo.";
+    showFeedback(t("srv.eula_fetch_error", { error: message }), "error");
+    els.eulaTextContainer.textContent = t("srv.eula_download_error");
   }
 }
 
+const PLAYER_JOIN_RE = /(?:INFO\]|INFO\]:)\s*(?:\[[^\]]+\]:?\s*)*([a-zA-Z0-9_]{1,16})\s+joined the game\s*$/i;
+const PLAYER_LEAVE_RE = /(?:INFO\]|INFO\]:)\s*(?:\[[^\]]+\]:?\s*)*([a-zA-Z0-9_]{1,16})\s+left the game\s*$/i;
+
 export function handleServerLogLine(message) {
-  let text = normalizeMessage(message);
-  text = text.replace(/\x1b\[[0-9;]*m/g, "");
+  // Un bloque de stdout puede traer varias líneas: cada una puede ser una entrada o salida.
+  const text = normalizeMessage(message).replace(/\x1b\[[0-9;]*m/g, "");
+  if (!text.includes("joined the game") && !text.includes("left the game")) return;
 
-  const isJoin = text.includes("joined the game");
-  const isLeave = text.includes("left the game");
-  if (!isJoin && !isLeave) return;
-
-  if (isJoin) {
-    const joinMatch = text.match(/(?:INFO\]|INFO\]:)\s*(?:\[[^\]]+\]:?\s*)*([a-zA-Z0-9_]{1,16})\s+joined the game/i);
+  let changed = false;
+  for (const line of text.split("\n")) {
+    const joinMatch = line.match(PLAYER_JOIN_RE);
     if (joinMatch) {
       connectedPlayers.add(joinMatch[1]);
-      renderPlayersList();
-      return;
+      changed = true;
+      continue;
+    }
+    const leaveMatch = line.match(PLAYER_LEAVE_RE);
+    if (leaveMatch) {
+      connectedPlayers.delete(leaveMatch[1]);
+      changed = true;
     }
   }
 
-  if (isLeave) {
-    const leaveMatch = text.match(/(?:INFO\]|INFO\]:)\s*(?:\[[^\]]+\]:?\s*)*([a-zA-Z0-9_]{1,16})\s+left the game/i);
-    if (leaveMatch) {
-      connectedPlayers.delete(leaveMatch[1]);
-      renderPlayersList();
-      return;
-    }
-  }
+  if (changed) renderPlayersList();
 }

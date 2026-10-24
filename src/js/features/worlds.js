@@ -1,6 +1,6 @@
 import { invoke } from "../core/api.js";
 import { els } from "../core/dom.js";
-import { showFeedback, requestConfirm } from "../utils/utils.js";
+import { showFeedback, requestConfirm, requestText, escapeHtml } from "../utils/utils.js";
 import { t } from "../i18n/i18n.js";
 
 export async function loadWorlds() {
@@ -53,15 +53,15 @@ export async function loadWorlds() {
         const btnRename = document.createElement("button");
         btnRename.className = "mc-btn-secondary btn-small";
         btnRename.textContent = t("worlds.rename");
-        btnRename.onclick = () => {
-          const newName = window.prompt(t("worlds.rename_prompt"), mundo);
-          if (newName && newName.trim() !== "" && newName !== mundo) {
-            invoke("renombrar_mundo", { oldName: mundo, newName: newName.trim() }).then(() => {
-              showFeedback(`El mundo "${mundo}" fue renombrado a "${newName.trim()}".`, "success");
-              loadWorlds();
-            }).catch(e => {
-              showFeedback(`Error: ${e}`, "error");
-            });
+        btnRename.onclick = async () => {
+          const newName = await requestText(t("worlds.rename_prompt"), mundo);
+          if (!newName || newName === mundo) return;
+          try {
+            await invoke("renombrar_mundo", { oldName: mundo, newName });
+            showFeedback(t("worlds.renamed", { old: mundo, name: newName }), "success");
+            loadWorlds();
+          } catch (e) {
+            showFeedback(`Error: ${e}`, "error");
           }
         };
         row.appendChild(btnRename);
@@ -96,11 +96,11 @@ export async function loadWorlds() {
       btnBackup.textContent = "Respaldar (.zip)";
       btnBackup.onclick = async () => {
         try {
-          showFeedback(`Creando respaldo de "${mundo}"...`, "info");
+          showFeedback(t("worlds.backup_creating", { name: mundo }), "info");
           const path = await invoke("respaldar_mundo", { mundo });
-          showFeedback(`Respaldo creado en: ${path}`, "success");
+          showFeedback(t("worlds.backup_created", { path }), "success");
         } catch (e) {
-          showFeedback(`Error al crear respaldo: ${e}`, "error");
+          showFeedback(t("worlds.backup_error", { error: e }), "error");
         }
       };
       row.appendChild(btnBackup);
@@ -112,7 +112,7 @@ export async function loadWorlds() {
         try {
           await invoke("abrir_carpeta_servidor");
         } catch (e) {
-          showFeedback(`Error abriendo carpeta: ${e}`, "error");
+          showFeedback(t("worlds.open_folder_error", { error: e }), "error");
         }
       };
       row.appendChild(btnOpenDir);
@@ -122,7 +122,7 @@ export async function loadWorlds() {
       els.listWorlds.appendChild(div);
     }
   } catch (err) {
-    els.listWorlds.innerHTML = `<p class="hint" style="color: var(--error);">Error: ${err}</p>`;
+    els.listWorlds.innerHTML = `<p class="hint" style="color: var(--error);">Error: ${escapeHtml(err)}</p>`;
   }
 }
 
@@ -133,7 +133,7 @@ export function initWorldsPage() {
       try {
         await invoke("abrir_carpeta_servidor");
       } catch (e) {
-        showFeedback(`Error abriendo carpeta del servidor: ${e}`, "error");
+        showFeedback(t("worlds.open_server_folder_error", { error: e }), "error");
       }
     };
   }

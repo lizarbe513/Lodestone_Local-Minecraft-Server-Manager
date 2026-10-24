@@ -34,7 +34,8 @@ export function t(key, params = {}) {
   
   // Interpolación
   for (const [paramKey, paramValue] of Object.entries(params)) {
-    text = text.replace(new RegExp(`\\{${paramKey}\\}`, 'g'), paramValue);
+    // Función como reemplazo: un valor con `$&` o `$1` no debe interpretarse como patrón.
+    text = text.replace(new RegExp(`\\{${paramKey}\\}`, 'g'), () => `${paramValue}`);
   }
   
   return text;

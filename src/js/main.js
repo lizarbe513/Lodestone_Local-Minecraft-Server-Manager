@@ -53,6 +53,16 @@ async function loadViews() {
   }
 }
 
+// Errores no capturados: mostrarlos en la consola de la app sin reconstruir el DOM.
+window.addEventListener("error", (event) => {
+  appendLog("stderr", `ERROR: ${event.message} (${event.filename}:${event.lineno})`);
+});
+window.addEventListener("unhandledrejection", (event) => {
+  const message = normalizeError(event.reason);
+  appendLog("stderr", `PROMISE REJECTION: ${message}`);
+  showFeedback(message, "error");
+});
+
 window.addEventListener("DOMContentLoaded", async () => {
   initTheme();
   await loadViews();
@@ -74,7 +84,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     appendLog("system", t("terminal.app_ready"));
   } catch (error) {
     const message = normalizeError(error);
-    showFeedback(`No se pudo inicializar la aplicación: ${message}`, "error");
+    showFeedback(t("app.init_error", { error: message }), "error");
     appendLog("stderr", message);
   }
 });
