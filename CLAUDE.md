@@ -15,10 +15,10 @@ Ejecutar desde la raíz del repo:
 - Un test concreto: `cargo test --manifest-path src-tauri/Cargo.toml <nombre_del_test>`
 - Build de producción: `cargo tauri build` (salida en `src-tauri/target/release/`)
 - Instalar en Linux: `./install.sh` (`--uninstall` para quitarlo); macOS: `install-macos.sh`
-- Lint HTML: hay un `.htmlhintrc` (htmlhint); no hay linter/formateador para JS ni para Rust configurado.
+- Lint: `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` y `cargo fmt` deben quedar limpios. HTML: `.htmlhintrc` (htmlhint). No hay linter para JS.
 - Release: el workflow `.github/workflows/release.yml` se dispara con tags `v*` y construye instaladores Windows/macOS/Linux.
 
-Los tests Rust son módulos `#[cfg(test)]` en línea (`sessions.rs`, `server_files.rs`, `java.rs`, `diagnostics.rs`, `models.rs`). No hay tests de frontend.
+Los tests Rust son módulos `#[cfg(test)]` en línea en casi todos los archivos de `commands/` y `core/` (sessions, server_files, java, worlds, backups, extensions, mrpack, system, runtime, diagnostics, models). No hay tests de frontend.
 
 ## Arquitectura
 
@@ -28,16 +28,25 @@ Los tests Rust son módulos `#[cfg(test)]` en línea (`sessions.rs`, `server_fil
 - `core/runtime.rs`: `AppState` con `Arc<Mutex<ServerRuntime>>` — guarda el proceso hijo (`tauri_plugin_shell`), estado, sesión activa, servidores guardados y `sysinfo::System`. Supervisa stdout/stderr del servidor.
 - `core/events.rs` + `core/constants.rs`: emiten al frontend los eventos `server-status` y `server-log` (el log puede llevar `i18n_key`/`i18n_params` para traducir en el cliente).
 - `core/diagnostics.rs`: detección de errores comunes de JVM (Java incompatible, RAM, puerto ocupado).
-- `patch.rs` (`is_forge_server`) detecta servidores Forge/NeoForge, que arrancan con `run.sh`/`user_jvm_args.txt` en vez de `-jar`.
+- `server_files.rs` (`is_forge_server`) detecta servidores Forge/NeoForge, que arrancan con `run.sh`/`user_jvm_args.txt` en vez de `-jar`.
 - Persistencia: la config de la app (`load_app_config`/`save_app_config`) y un `.minecraft-server-gui-session.json` por carpeta de servidor (metadatos de sesión). Se genera `start.sh`/`start.bat` en cada servidor.
 - Las rutas que llegan del frontend (config files, zips, mrpack, backups) deben validarse contra path traversal / Zip-Slip; mantener esa protección al tocar `server_files.rs`, `worlds.rs`, `backups.rs`, `mrpack.rs`.
+  - Nombres simples (mundos, backups, extensiones, archivos descargados) → `server_files::validate_plain_name`.
+  - Los comandos que escriben o extraen trabajan sobre la carpeta del servidor activo (`current_session`), no sobre rutas libres del frontend. Los archivos de un `.mrpack` se descargan con `descargar_archivo_modpack` (valida ruta, dominio y hash).
+  - Operaciones destructivas (borrar/renombrar mundos, restaurar, cambiar configuración) exigen `ensure_server_is_idle`.
+  - Borrar la carpeta de un servidor solo se permite si está en `saved_servers` y tiene su archivo de sesión.
+- Los comandos Tauri síncronos (`pub fn`) corren en el hilo de la ventana: todo lo que lea muchos archivos, abra zips/jars o recorra procesos va como `async` + `tauri::async_runtime::spawn_blocking`.
+- La detección de Java (`java.rs`) cubre Linux, macOS y Windows (JAVA_HOME, PATH y carpetas típicas de cada sistema) y lee la versión del archivo `release`, sin lanzar procesos.
 
 ### Frontend (`src/`)
 - `index.html` es un shell con `#app-container`; `js/main.js` carga con `fetch` todos los fragmentos de `views/*.html` y `views/configurations/*.html` e inserta el HTML en el contenedor (lista de vistas hardcodeada en `loadViews`: una vista nueva hay que añadirla ahí). Después `initDom()` cachea los elementos y `setupEvents()` conecta los listeners.
 - Navegación entre "páginas" con `navigateTo()` en `ui/ui.js` (no hay router; se muestran/ocultan secciones). `appState` / `globals` en `core/state.js` son el estado global.
 - Se usa `window.__TAURI__` (`withGlobalTauri: true`); `core/api.js` envuelve `invoke`/`listen` y además consulta directamente las APIs de descarga (Paper Fill v3, Mojang manifest, Purpur, Fabric Meta, Forge promotions, NeoForge Maven) desde el navegador.
 - Organización JS: `core/` (dom, events, api, state), `modules/` (lógica por pantalla: welcome, create_server, server_control, modpacks, customization), `features/` (funciones de servidor: backups, worlds, players, properties, extensions, metrics), `ui/` (tema, audio, overscroll), `utils/`.
-- i18n: `i18n/i18n.js` + `i18n/locales/{es,en}.js`; idioma en `localStorage('app_language')`, fallback `en`, `t(key, {param})` interpola `{param}`. Todo texto nuevo necesita clave en **ambos** locales (y `data-i18n` en HTML, procesado por `translateDOM()`).
+- Seguridad del WebView: hay CSP estricta en `tauri.conf.json` (sin scripts inline: nada de `<script>` en HTML ni `onclick=`). Todo dato externo (APIs, nombres de jars, errores) que vaya a `innerHTML` pasa por `escapeHtml`; HTML de terceros por `sanitizeHtml` (`utils/utils.js`). Mejor aún, `textContent`.
+- Diálogos: nada de `window.prompt`/`alert`/`confirm` (el WebView de macOS no los muestra). Usar `requestConfirm` y `requestText` de `utils/utils.js`.
+- Tareas programadas (`features/backups.js`): viven en `scheduler.json` de cada servidor y se cargan al cambiar de sesión (`applySnapshot` → `loadTasks`); nunca se ejecutan ni se guardan sobre otro servidor. Las de "al iniciar" se lanzan con el evento `server-status` = `running`.
+- i18n: `i18n/i18n.js` + `i18n/locales/{es,en}.js`; idioma en `localStorage('app_language')`, fallback `en`, `t(key, {param})` interpola `{param}`. Todo texto visible nuevo (también `showFeedback`, títulos de diálogos y `prompt`) necesita clave en **ambos** locales (y `data-i18n` en HTML, procesado por `translateDOM()`).
 
 ## Grafo de conocimiento (graphify)
 
@@ -46,3 +55,10 @@ Los tests Rust son módulos `#[cfg(test)]` en línea (`sessions.rs`, `server_fil
 ## Commits
 
 Todo commit se hace con la cuenta registrada en GitHub CLI (`gh auth status`) y con la identidad de git del usuario. No añadir líneas `Co-Authored-By` de Claude ni otra atribución a la IA en commits.
+
+## Estilo de la interfaz
+
+La interfaz debe de ser minimalista y practica, pero con la estetica completa moderna de minecraft, esto incluye cosas como:
+1. Botones estilizados: Botones con relieble, interaccion sonora y visual (botones undidos al presionarlos).
+2. Paneles con reliebe.
+3. Sonido de tecleo al escribir.
