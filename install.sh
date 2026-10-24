@@ -139,3 +139,11 @@ echo -e "• Lanzador:   ${APPLICATIONS_DIR}/${BIN_NAME}.desktop"
 echo ""
 echo -e "Ya puedes buscar '${APP_NAME}' en el menú de aplicaciones de tu escritorio."
 echo ""
+
+# 6. Los efectos de sonido necesitan el plugin autoaudiosink de GStreamer
+if command -v gst-inspect-1.0 >/dev/null 2>&1 && ! gst-inspect-1.0 autoaudiosink >/dev/null 2>&1; then
+    echo -e "${YELLOW}⚠ Falta el plugin 'autoaudiosink' de GStreamer: la app funcionará sin sonido.${NC}"
+    echo -e "${YELLOW}  Instálalo con: gst-plugins-good (Arch), gstreamer1.0-plugins-good (Debian/Ubuntu)${NC}"
+    echo -e "${YELLOW}  o gstreamer1-plugins-good (Fedora).${NC}"
+    echo ""
+fi

@@ -1,6 +1,8 @@
 // Módulo de Audio para efectos de sonido
 // Usa el archivo proporcionado por el usuario (click.webm y fire.webm) y la Web Audio API con AudioBuffer para garantizar latencia cero
 
+import { invoke } from "../core/api.js";
+
 const CLICK_URL = 'assets/video/click.webm';
 const FIRE_URL = 'assets/video/fire.webm';
 const KEYBOARD_URL = 'assets/audio/keyboard.mp3';
@@ -10,8 +12,12 @@ let fireBuffer = null;
 let keyboardBuffer = null;
 let isDecoding = false;
 let loadAttempted = false;
+// Desactivado hasta que el backend confirme que el WebView puede sacar audio:
+// en Linux, sin el plugin autoaudiosink de GStreamer, WebKitGTK se cierra al reproducir.
+let audioEnabled = false;
 
 function getAudioContext() {
+  if (!audioEnabled) return null;
   if (!audioCtx) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (AudioContextClass) {
@@ -102,6 +108,7 @@ export function setTypingVolume(vol) {
 }
 
 async function playSoundNode(buffer, duration = null, customVol = null) {
+  if (!audioEnabled) return;
   const activeVol = customVol !== null ? customVol : getSfxVolume();
   if (activeVol <= 0) return; // Silencio total si el volumen está en 0
 
@@ -208,7 +215,17 @@ function playHtml5Fallback() {
 /**
  * Inicializa el escuchador global para añadir sonido a todos los botones e interactivos
  */
-export function initAudio() {
+export async function initAudio() {
+  try {
+    audioEnabled = await invoke("audio_disponible");
+  } catch (e) {
+    console.warn("No se pudo comprobar la salida de audio; sonido desactivado:", e);
+    audioEnabled = false;
+  }
+  if (!audioEnabled) {
+    console.warn("Sin salida de audio en el WebView (falta autoaudiosink de GStreamer); sonido desactivado.");
+  }
+
   const handleInteraction = (e) => {
     // Escuchamos en botones, inputs de texto, números, desplegables (select), textareas e interactivos
     const target = e.target.closest("button, .create-tab-btn, .tab-btn, .mc-btn-group-item, .extension-card, input, select, textarea, a, label");
