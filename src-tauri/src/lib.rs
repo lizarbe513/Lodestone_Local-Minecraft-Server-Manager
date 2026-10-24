@@ -1,8 +1,9 @@
 pub mod commands;
 pub mod core;
 
-use std::sync::{Arc, Mutex};
 use crate::core::runtime::{AppState, ServerRuntime};
+use std::sync::{Arc, Mutex};
+use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -11,6 +12,16 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .manage(AppState {
             runtime: Arc::new(Mutex::new(ServerRuntime::default())),
+        })
+        .on_window_event(|window, event| {
+            // Cerrar la ventana con el servidor encendido: detenerlo ordenadamente primero.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let app_handle = window.app_handle().clone();
+                if commands::system::server_is_running(&app_handle) {
+                    api.prevent_close();
+                    commands::system::exit_safely(app_handle);
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             // Sessions
@@ -30,11 +41,12 @@ pub fn run() {
             // System & Process Control
             commands::system::enviar_comando,
             commands::system::detener_servidor,
-
             commands::system::obtener_estadisticas_servidor,
             commands::system::abrir_carpeta_servidor,
             commands::system::abrir_carpeta_por_ruta,
             commands::system::salir_aplicacion,
+            commands::system::forzar_detencion_servidor,
+            commands::system::audio_disponible,
             commands::system::descargar_servidor_jar,
             // Worlds
             commands::worlds::listar_mundos,
@@ -62,6 +74,7 @@ pub fn run() {
             // Modpacks & Zip
             commands::mrpack::parse_mrpack,
             commands::mrpack::extract_mrpack_overrides,
+            commands::mrpack::descargar_archivo_modpack,
             commands::mrpack::extraer_zip
         ])
         .run(tauri::generate_context!())

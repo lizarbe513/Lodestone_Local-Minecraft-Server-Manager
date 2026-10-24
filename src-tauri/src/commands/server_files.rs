@@ -1,7 +1,4 @@
-use crate::{
-    core::constants::EULA_FILE_NAME,
-    core::models::ServerSession,
-};
+use crate::{core::constants::EULA_FILE_NAME, core::models::ServerSession};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -25,13 +22,19 @@ impl ScriptGenerator for WindowsScriptGenerator {
     fn generate(&self, session: &ServerSession) -> String {
         let memory_mb = session.memory_gb.saturating_mul(1024);
         let is_installer = session.jar_file_name.ends_with("-installer.jar");
-        let mut script = format!("@echo off\nset \"JAVA_EXE={}\"\n\n", session.java_path.replace('/', "\\"));
+        let mut script = format!(
+            "@echo off\nset \"JAVA_EXE={}\"\n\n",
+            session.java_path.replace('/', "\\")
+        );
         if is_installer {
             let target_jar = session.jar_file_name.replace("-installer.jar", ".jar");
             script.push_str(&format!("if exist \"{}\" (\n  echo Ejecutando instalador...\n  \"%JAVA_EXE%\" -jar \"{}\" --installServer\n  ren \"{}\" \"{}.done\"\n)\n\n", session.jar_file_name, session.jar_file_name, session.jar_file_name, session.jar_file_name));
             script.push_str(&format!("if exist \"run.bat\" (\n  (echo -Xmx{}M & echo -Xms{}M) > user_jvm_args.txt\n  call run.bat\n) else if exist \"{}\" (\n  \"%JAVA_EXE%\" -Xmx{}M -Xms{}M -jar \"{}\" nogui\n) else (\n  echo No se encontro script de inicio ni jar ejecutable.\n)\n", memory_mb, memory_mb, target_jar, memory_mb, memory_mb, target_jar));
         } else {
-            script.push_str(&format!("\"%JAVA_EXE%\" -Xmx{}M -Xms{}M -jar {} nogui\n", memory_mb, memory_mb, session.jar_file_name));
+            script.push_str(&format!(
+                "\"%JAVA_EXE%\" -Xmx{}M -Xms{}M -jar \"{}\" nogui\n",
+                memory_mb, memory_mb, session.jar_file_name
+            ));
         }
         script
     }
@@ -41,16 +44,20 @@ impl ScriptGenerator for UnixScriptGenerator {
     fn generate(&self, session: &ServerSession) -> String {
         let memory_mb = session.memory_gb.saturating_mul(1024);
         let is_installer = session.jar_file_name.ends_with("-installer.jar");
-        let mut script = format!("#!/usr/bin/env sh\n");
+        let mut script = "#!/usr/bin/env sh\n".to_string();
         let java_q = quote_for_shell(&session.java_path);
         let jar_q = quote_for_shell(&session.jar_file_name);
         if is_installer {
             let target_jar = session.jar_file_name.replace("-installer.jar", ".jar");
             let target_jar_q = quote_for_shell(&target_jar);
             script.push_str(&format!("if [ -f {} ]; then\n  echo \"Ejecutando instalador...\"\n  {} -jar {} --installServer\n  mv {} {}.done\nfi\n\n", jar_q, java_q, jar_q, jar_q, jar_q));
-            script.push_str(&format!("if [ -f \"run.sh\" ]; then\n  chmod +x run.sh 2>/dev/null || true\n  printf -- \"-Xmx%sM\\n-Xms%sM\\n\" \"{}\" \"{}\" > user_jvm_args.txt\n  sh run.sh\nelif [ -f {} ]; then\n  {} -Xmx{}M -Xms{}M -jar {} nogui\nelse\n  SERVER_JAR=$(ls *.jar 2>/dev/null | grep -v \"-installer\" | head -n 1)\n  if [ -n \"$SERVER_JAR\" ]; then\n    {} -Xmx{}M -Xms{}M -jar \"$SERVER_JAR\" nogui\n  else\n    echo \"No se encontró el ejecutable del servidor.\"\n    exit 1\n  fi\nfi\n", memory_mb, memory_mb, target_jar_q, java_q, memory_mb, memory_mb, target_jar_q, java_q, memory_mb, memory_mb));
+            script.push_str(&format!("if [ -f \"run.sh\" ]; then\n  chmod +x run.sh 2>/dev/null || true\n  printf -- \"-Xmx%sM\\n-Xms%sM\\n\" \"{}\" \"{}\" > user_jvm_args.txt\n  exec sh run.sh\nelif [ -f {} ]; then\n  exec {} -Xmx{}M -Xms{}M -jar {} nogui\nelse\n  SERVER_JAR=$(ls *.jar 2>/dev/null | grep -v \"-installer\" | head -n 1)\n  if [ -n \"$SERVER_JAR\" ]; then\n    exec {} -Xmx{}M -Xms{}M -jar \"$SERVER_JAR\" nogui\n  else\n    echo \"No se encontró el ejecutable del servidor.\"\n    exit 1\n  fi\nfi\n", memory_mb, memory_mb, target_jar_q, java_q, memory_mb, memory_mb, target_jar_q, java_q, memory_mb, memory_mb));
         } else {
-            script.push_str(&format!("{} -Xmx{}M -Xms{}M -jar {} nogui\n", java_q, memory_mb, memory_mb, jar_q));
+            // `exec`: java sustituye al shell, así el proceso hijo de la app es el propio servidor.
+            script.push_str(&format!(
+                "exec {} -Xmx{}M -Xms{}M -jar {} nogui\n",
+                java_q, memory_mb, memory_mb, jar_q
+            ));
         }
         script
     }
@@ -61,6 +68,17 @@ fn start_script_name_for_platform(platform: &str) -> &'static str {
         "windows" => "start.bat",
         _ => "start.sh",
     }
+}
+
+/// Forge/NeoForge arrancan con `run.sh`/`run.bat` + `user_jvm_args.txt` (o con su instalador),
+/// no con `java -jar`, así que no usan el `start.sh` generado por la app.
+pub fn is_forge_server(session: &ServerSession, server_dir: &Path) -> bool {
+    let name = session.jar_file_name.to_lowercase();
+    name.contains("forge")
+        || name.ends_with("-installer.jar")
+        || server_dir.join("run.sh").is_file()
+        || server_dir.join("run.bat").is_file()
+        || server_dir.join("user_jvm_args.txt").is_file()
 }
 
 pub fn write_start_script(session: &ServerSession) -> Result<PathBuf, String> {
@@ -133,7 +151,8 @@ pub fn extract_eula_url(server_dir: &Path) -> String {
         for line in content.lines() {
             if line.trim().starts_with('#') {
                 if let Some(start_idx) = line.find("http") {
-                    let end_idx = line[start_idx..].find(|c: char| c == ')' || c.is_whitespace())
+                    let end_idx = line[start_idx..]
+                        .find(|c: char| c == ')' || c.is_whitespace())
                         .map(|i| start_idx + i)
                         .unwrap_or(line.len());
                     return line[start_idx..end_idx].to_string();
@@ -214,7 +233,7 @@ fn extract_eula_rich_text(html: &str) -> String {
 
 pub async fn obtener_eula_texto_backend(server_dir: &Path) -> String {
     let url = extract_eula_url(server_dir);
-    
+
     let client = reqwest::Client::builder()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
         .timeout(std::time::Duration::from_secs(5))
@@ -237,31 +256,62 @@ pub async fn obtener_eula_texto_backend(server_dir: &Path) -> String {
     include_str!("../eula_offline.txt").to_string()
 }
 
-pub fn sanitize_server_file_path(server_dir: &Path, relative_path: &str) -> Result<PathBuf, String> {
-    let clean = relative_path.trim().trim_start_matches('/').trim_start_matches('\\');
+/// Valida un nombre simple (mundo, backup, extensión) que se une a una carpeta del servidor:
+/// un único componente, sin separadores, sin `.`/`..` y sin caracteres de control (que
+/// permitirían inyectar líneas en `server.properties`).
+pub fn validate_plain_name<'a>(name: &'a str, what: &str) -> Result<&'a str, String> {
+    let trimmed = name.trim();
+    let invalid = trimmed.is_empty()
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.contains(['/', '\\'])
+        || trimmed.chars().any(char::is_control);
+    if invalid {
+        return Err(format!("Nombre de {what} inválido: `{name}`"));
+    }
+    Ok(trimmed)
+}
+
+pub fn sanitize_server_file_path(
+    server_dir: &Path,
+    relative_path: &str,
+) -> Result<PathBuf, String> {
+    let clean = relative_path
+        .trim()
+        .trim_start_matches('/')
+        .trim_start_matches('\\');
     if clean.contains("..") {
         return Err("Ruta de archivo inválida: No se permite '..'.".into());
     }
     let target = server_dir.join(clean);
-    
+
     if target.exists() {
-        let canonical_base = server_dir.canonicalize()
+        let canonical_base = server_dir
+            .canonicalize()
             .map_err(|_| "Carpeta del servidor no encontrada.".to_string())?;
-        let canonical_target = target.canonicalize()
+        let canonical_target = target
+            .canonicalize()
             .map_err(|e| format!("Error resolviendo ruta: {e}"))?;
         if !canonical_target.starts_with(&canonical_base) {
-            return Err("Acceso denegado: El archivo se encuentra fuera del directorio del servidor.".into());
+            return Err(
+                "Acceso denegado: El archivo se encuentra fuera del directorio del servidor."
+                    .into(),
+            );
         }
         Ok(canonical_target)
     } else {
         if let Some(parent) = target.parent() {
             if parent.exists() {
-                let canonical_base = server_dir.canonicalize()
+                let canonical_base = server_dir
+                    .canonicalize()
                     .map_err(|_| "Carpeta del servidor no encontrada.".to_string())?;
-                let canonical_parent = parent.canonicalize()
+                let canonical_parent = parent
+                    .canonicalize()
                     .map_err(|e| format!("Error resolviendo carpeta: {e}"))?;
                 if !canonical_parent.starts_with(&canonical_base) {
-                    return Err("Acceso denegado: La carpeta destino está fuera del servidor.".into());
+                    return Err(
+                        "Acceso denegado: La carpeta destino está fuera del servidor.".into(),
+                    );
                 }
             }
         }
@@ -278,24 +328,24 @@ pub fn aceptar_eula_y_reiniciar(
     let session_dir = PathBuf::from(&session.server_dir);
 
     ensure_eula_accepted(&session_dir)?;
-    
+
     let child_alive = {
         let runtime_guard = state.runtime.lock().unwrap();
         runtime_guard.child.is_some()
     };
-    
+
     if child_alive {
         let _ = crate::core::runtime::send_console_command(&state.runtime, "true");
         let mut runtime_guard = state.runtime.lock().unwrap();
         runtime_guard.status = crate::core::models::ServerStatus::Starting;
         runtime_guard.eula_pending = false;
-        
+
         let _ = crate::core::events::emit_log(
             &app_handle,
             crate::core::models::LogKind::System,
             "EULA aceptado interactivamente. Continuando arranque del servidor...",
         );
-        
+
         return Ok(crate::core::runtime::build_snapshot(&runtime_guard));
     }
 
@@ -309,7 +359,7 @@ pub fn aceptar_eula_y_reiniciar(
         .runtime
         .lock()
         .map_err(|_| "No se pudo leer el estado actualizado.".to_string())?;
-        
+
     runtime_guard.status = crate::core::models::ServerStatus::Offline;
     runtime_guard.eula_pending = false;
 
@@ -326,25 +376,35 @@ pub async fn obtener_eula_texto(
 }
 
 #[tauri::command]
-pub fn leer_server_properties(state: tauri::State<crate::core::runtime::AppState>) -> Result<String, String> {
+pub fn leer_server_properties(
+    state: tauri::State<crate::core::runtime::AppState>,
+) -> Result<String, String> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = PathBuf::from(&session.server_dir).join("server.properties");
     if path.exists() {
-        std::fs::read_to_string(path).map_err(|e| format!("No se pudo leer server.properties: {}", e))
+        std::fs::read_to_string(path)
+            .map_err(|e| format!("No se pudo leer server.properties: {}", e))
     } else {
         Ok(String::new())
     }
 }
 
 #[tauri::command]
-pub fn guardar_server_properties(state: tauri::State<crate::core::runtime::AppState>, contenido: String) -> Result<(), String> {
+pub fn guardar_server_properties(
+    state: tauri::State<crate::core::runtime::AppState>,
+    contenido: String,
+) -> Result<(), String> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = PathBuf::from(&session.server_dir).join("server.properties");
-    std::fs::write(path, contenido).map_err(|e| format!("No se pudo guardar server.properties: {}", e))
+    std::fs::write(path, contenido)
+        .map_err(|e| format!("No se pudo guardar server.properties: {}", e))
 }
 
 #[tauri::command]
-pub fn leer_archivo_servidor(state: tauri::State<crate::core::runtime::AppState>, archivo: String) -> Result<String, String> {
+pub fn leer_archivo_servidor(
+    state: tauri::State<crate::core::runtime::AppState>,
+    archivo: String,
+) -> Result<String, String> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let server_dir = PathBuf::from(&session.server_dir);
     let path = sanitize_server_file_path(&server_dir, &archivo)?;
@@ -356,7 +416,11 @@ pub fn leer_archivo_servidor(state: tauri::State<crate::core::runtime::AppState>
 }
 
 #[tauri::command]
-pub fn guardar_archivo_servidor(state: tauri::State<crate::core::runtime::AppState>, archivo: String, contenido: String) -> Result<(), String> {
+pub fn guardar_archivo_servidor(
+    state: tauri::State<crate::core::runtime::AppState>,
+    archivo: String,
+    contenido: String,
+) -> Result<(), String> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let server_dir = PathBuf::from(&session.server_dir);
     let path = sanitize_server_file_path(&server_dir, &archivo)?;
@@ -396,5 +460,25 @@ mod tests {
         assert!(content.contains("@echo off"));
         assert!(content.contains("server.jar"));
         assert!(content.contains("-Xmx2048M"));
+    }
+
+    #[test]
+    fn start_scripts_quote_jar_names_with_spaces() {
+        let session = ServerSession {
+            server_name: "demo".into(),
+            server_dir: "/tmp/demo".into(),
+            jar_file_name: "paper 1.21.jar".into(),
+            java_path: "/usr/bin/java".into(),
+            memory_gb: 2,
+            managed_by_app: true,
+            minecraft_version: None,
+        };
+
+        let windows = WindowsScriptGenerator.generate(&session);
+        assert!(windows.contains("-jar \"paper 1.21.jar\" nogui"));
+
+        let unix = UnixScriptGenerator.generate(&session);
+        assert!(unix.contains("exec "));
+        assert!(unix.contains("-jar 'paper 1.21.jar' nogui"));
     }
 }

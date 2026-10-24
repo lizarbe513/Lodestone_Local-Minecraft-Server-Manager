@@ -1946,9 +1946,12 @@ dependencies = [
 name = "lodestone"
 version = "1.0.0-beta.1"
 dependencies = [
+ "hex",
  "reqwest",
  "serde",
  "serde_json",
+ "sha1",
+ "sha2",
  "sysinfo",
  "tauri",
  "tauri-build",

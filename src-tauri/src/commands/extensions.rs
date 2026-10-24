@@ -1,12 +1,28 @@
-use std::fs;
-use std::path::Path;
-use std::io::Read;
-use zip::ZipArchive;
+use crate::commands::server_files::validate_plain_name;
 use crate::core::models::ExtensionInfo;
+use std::fs;
+use std::io::Read;
+use std::path::Path;
+use std::path::PathBuf;
+use zip::ZipArchive;
+
+/// Carpeta de cada tipo de extensión; los datapacks viven en el mundo activo.
+fn extension_dir(server_dir: &Path, extension_type: &str) -> Result<PathBuf, String> {
+    match extension_type {
+        "plugin" => Ok(server_dir.join("plugins")),
+        "mod" => Ok(server_dir.join("mods")),
+        "datapack" => {
+            let active_world = crate::commands::worlds::get_active_world(server_dir);
+            let world = validate_plain_name(&active_world, "mundo")?;
+            Ok(server_dir.join(world).join("datapacks"))
+        }
+        other => Err(format!("Tipo de extensión desconocido: `{other}`")),
+    }
+}
 
 pub fn detect_server_engine(server_dir: &Path, jar_name: &str) -> String {
     let lower_jar = jar_name.to_lowercase();
-    
+
     // 1. Detección directa por nombre del archivo JAR
     if lower_jar.contains("neoforge") {
         return "neoforge".to_string();
@@ -37,12 +53,21 @@ pub fn detect_server_engine(server_dir: &Path, jar_name: &str) -> String {
     if server_dir.join("libraries/net/fabricmc").is_dir() {
         return "fabric".to_string();
     }
-    if server_dir.join("spigot.yml").exists() || server_dir.join("paper.yml").exists() || server_dir.join("plugins").is_dir() {
+    if server_dir.join("spigot.yml").exists()
+        || server_dir.join("paper.yml").exists()
+        || server_dir.join("plugins").is_dir()
+    {
         return "paper".to_string();
     }
 
     // Comprobar scripts de arranque de instaladores (run.sh, unix_args.txt, etc.)
-    for args_file in &["unix_args.txt", "win_args.txt", "user_jvm_args.txt", "run.sh", "run.bat"] {
+    for args_file in &[
+        "unix_args.txt",
+        "win_args.txt",
+        "user_jvm_args.txt",
+        "run.sh",
+        "run.bat",
+    ] {
         let args_path = server_dir.join(args_file);
         if args_path.is_file() {
             if let Ok(content) = fs::read_to_string(&args_path) {
@@ -86,7 +111,10 @@ pub fn detect_server_engine(server_dir: &Path, jar_name: &str) -> String {
                     if name.contains("org/purpurmc/") || name == "purpur.yml" {
                         is_purpur = true;
                     }
-                    if name.contains("com/destroystokyo/") || name.contains("io/papermc/") || name == "paper.yml" {
+                    if name.contains("com/destroystokyo/")
+                        || name.contains("io/papermc/")
+                        || name == "paper.yml"
+                    {
                         is_paper = true;
                     }
                 }
@@ -122,17 +150,22 @@ pub fn detect_server_engine(server_dir: &Path, jar_name: &str) -> String {
 }
 
 fn parse_filename(file_name: &str) -> (String, String) {
-    let stem = file_name.strip_suffix(".jar")
+    let stem = file_name
+        .strip_suffix(".jar")
         .or_else(|| file_name.strip_suffix(".zip"))
         .unwrap_or(file_name);
-        
+
     if let Some(pos) = stem.rfind('-') {
         let (name, ver) = stem.split_at(pos);
         let ver_trimmed = ver.trim_start_matches('-');
-        if !ver_trimmed.is_empty() && (
-            ver_trimmed.chars().next().unwrap().is_ascii_digit() || 
-            (ver_trimmed.starts_with('v') && ver_trimmed.chars().nth(1).map_or(false, |c| c.is_ascii_digit()))
-        ) {
+        if !ver_trimmed.is_empty()
+            && (ver_trimmed.chars().next().unwrap().is_ascii_digit()
+                || (ver_trimmed.starts_with('v')
+                    && ver_trimmed
+                        .chars()
+                        .nth(1)
+                        .is_some_and(|c| c.is_ascii_digit())))
+        {
             return (name.to_string(), ver_trimmed.to_string());
         }
     }
@@ -152,11 +185,27 @@ fn parse_plugin_jar(path: &Path) -> Option<ExtensionInfo> {
                     for line in content.lines() {
                         let line = line.trim();
                         if line.starts_with("name:") {
-                            name = line.replace("name:", "").trim().trim_matches('"').trim_matches('\'').to_string();
+                            name = line
+                                .replace("name:", "")
+                                .trim()
+                                .trim_matches('"')
+                                .trim_matches('\'')
+                                .to_string();
                         } else if line.starts_with("version:") {
-                            version = line.replace("version:", "").trim().trim_matches('"').trim_matches('\'').to_string();
+                            version = line
+                                .replace("version:", "")
+                                .trim()
+                                .trim_matches('"')
+                                .trim_matches('\'')
+                                .to_string();
                         } else if line.starts_with("description:") {
-                            description = Some(line.replace("description:", "").trim().trim_matches('"').trim_matches('\'').to_string());
+                            description = Some(
+                                line.replace("description:", "")
+                                    .trim()
+                                    .trim_matches('"')
+                                    .trim_matches('\'')
+                                    .to_string(),
+                            );
                         }
                     }
                 }
@@ -330,9 +379,8 @@ pub fn get_extensions(server_dir: &Path) -> Result<Vec<ExtensionInfo>, String> {
     }
 
     // 3. Datapacks
-    let active_world = crate::commands::worlds::get_active_world(server_dir);
-    let datapacks_dir = server_dir.join(&active_world).join("datapacks");
-    if datapacks_dir.is_dir() {
+    let datapacks_dir = extension_dir(server_dir, "datapack").ok();
+    if let Some(datapacks_dir) = datapacks_dir.filter(|dir| dir.is_dir()) {
         if let Ok(entries) = fs::read_dir(datapacks_dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
@@ -354,14 +402,13 @@ pub fn get_extensions(server_dir: &Path) -> Result<Vec<ExtensionInfo>, String> {
     Ok(extensions)
 }
 
-pub fn toggle_extension(server_dir: &Path, file_name: &str, extension_type: &str) -> Result<bool, String> {
-    let folder_path = if extension_type == "datapack" {
-        let active_world = crate::commands::worlds::get_active_world(server_dir);
-        server_dir.join(&active_world).join("datapacks")
-    } else {
-        let folder = if extension_type == "plugin" { "plugins" } else { "mods" };
-        server_dir.join(folder)
-    };
+pub fn toggle_extension(
+    server_dir: &Path,
+    file_name: &str,
+    extension_type: &str,
+) -> Result<bool, String> {
+    let file_name = validate_plain_name(file_name, "extensión")?;
+    let folder_path = extension_dir(server_dir, extension_type)?;
 
     let file_path = folder_path.join(file_name);
     if !file_path.exists() {
@@ -371,28 +418,30 @@ pub fn toggle_extension(server_dir: &Path, file_name: &str, extension_type: &str
     if file_name.ends_with(".disabled") {
         let new_file_name = file_name.strip_suffix(".disabled").unwrap();
         let new_path = folder_path.join(new_file_name);
-        fs::rename(&file_path, &new_path).map_err(|e| format!("Error al activar la extensión: {}", e))?;
+        fs::rename(&file_path, &new_path)
+            .map_err(|e| format!("Error al activar la extensión: {}", e))?;
         Ok(true)
     } else {
         let new_file_name = format!("{}.disabled", file_name);
         let new_path = folder_path.join(new_file_name);
-        fs::rename(&file_path, &new_path).map_err(|e| format!("Error al desactivar la extensión: {}", e))?;
+        fs::rename(&file_path, &new_path)
+            .map_err(|e| format!("Error al desactivar la extensión: {}", e))?;
         Ok(false)
     }
 }
 
-pub fn delete_extension(server_dir: &Path, file_name: &str, extension_type: &str) -> Result<(), String> {
-    let path = if extension_type == "datapack" {
-        let active_world = crate::commands::worlds::get_active_world(server_dir);
-        server_dir.join(&active_world).join("datapacks").join(file_name)
-    } else {
-        let folder = if extension_type == "plugin" { "plugins" } else { "mods" };
-        server_dir.join(folder).join(file_name)
-    };
+pub fn delete_extension(
+    server_dir: &Path,
+    file_name: &str,
+    extension_type: &str,
+) -> Result<(), String> {
+    let file_name = validate_plain_name(file_name, "extensión")?;
+    let path = extension_dir(server_dir, extension_type)?.join(file_name);
 
     if path.exists() {
         if path.is_dir() {
-            fs::remove_dir_all(path).map_err(|e| format!("Error al eliminar la carpeta del datapack: {}", e))
+            fs::remove_dir_all(path)
+                .map_err(|e| format!("Error al eliminar la carpeta del datapack: {}", e))
         } else {
             fs::remove_file(path).map_err(|e| format!("Error al eliminar el archivo: {}", e))
         }
@@ -401,16 +450,18 @@ pub fn delete_extension(server_dir: &Path, file_name: &str, extension_type: &str
     }
 }
 
-pub async fn install_extension(server_dir: &Path, download_url: &str, file_name: &str, extension_type: &str) -> Result<(), String> {
-    let dest_dir = if extension_type == "datapack" {
-        let active_world = crate::commands::worlds::get_active_world(server_dir);
-        server_dir.join(&active_world).join("datapacks")
-    } else {
-        let folder = if extension_type == "plugin" { "plugins" } else { "mods" };
-        server_dir.join(folder)
-    };
+pub async fn install_extension(
+    server_dir: &Path,
+    download_url: &str,
+    file_name: &str,
+    extension_type: &str,
+) -> Result<(), String> {
+    // El nombre llega de la API remota (Modrinth/CurseForge): no se confía en él.
+    let file_name = validate_plain_name(file_name, "extensión")?;
+    let dest_dir = extension_dir(server_dir, extension_type)?;
 
-    fs::create_dir_all(&dest_dir).map_err(|e| format!("Error al crear la carpeta de destino: {}", e))?;
+    fs::create_dir_all(&dest_dir)
+        .map_err(|e| format!("Error al crear la carpeta de destino: {}", e))?;
     let dest_path = dest_dir.join(file_name);
 
     let response = reqwest::get(download_url)
@@ -418,10 +469,16 @@ pub async fn install_extension(server_dir: &Path, download_url: &str, file_name:
         .map_err(|e| format!("Error al conectar con el servidor de descarga: {}", e))?;
 
     if !response.status().is_success() {
-        return Err(format!("El servidor devolvió un error: {}", response.status()));
+        return Err(format!(
+            "El servidor devolvió un error: {}",
+            response.status()
+        ));
     }
 
-    let bytes = response.bytes().await.map_err(|e| format!("Error al descargar bytes: {}", e))?;
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| format!("Error al descargar bytes: {}", e))?;
     fs::write(dest_path, bytes).map_err(|e| format!("Error al guardar el archivo: {}", e))?;
 
     Ok(())
@@ -468,12 +525,16 @@ pub fn detect_minecraft_version(server_dir: &Path, jar_name: &str) -> String {
             for i in 0..archive.len() {
                 if let Ok(mut zip_file) = archive.by_index(i) {
                     let name = zip_file.name().to_string();
-                    if name.ends_with("install.properties") || name.ends_with("fabric-server-launcher.properties") {
+                    if name.ends_with("install.properties")
+                        || name.ends_with("fabric-server-launcher.properties")
+                    {
                         let mut content = String::new();
                         if zip_file.read_to_string(&mut content).is_ok() {
                             for line in content.lines() {
                                 let line = line.trim();
-                                if line.starts_with("gameVersion=") || line.starts_with("minecraft_version=") {
+                                if line.starts_with("gameVersion=")
+                                    || line.starts_with("minecraft_version=")
+                                {
                                     let parts: Vec<&str> = line.split('=').collect();
                                     if parts.len() > 1 {
                                         let ver = parts[1].trim();
@@ -494,20 +555,19 @@ pub fn detect_minecraft_version(server_dir: &Path, jar_name: &str) -> String {
     crate::commands::sessions::detect_version_from_jar_name(jar_name)
 }
 
-pub fn import_local_extensions(server_dir: &Path, file_paths: Vec<String>, extension_type: &str) -> Result<usize, String> {
+pub fn import_local_extensions(
+    server_dir: &Path,
+    file_paths: Vec<String>,
+    extension_type: &str,
+) -> Result<usize, String> {
     if file_paths.is_empty() {
         return Err("No se seleccionaron archivos para importar.".to_string());
     }
 
-    let dest_dir = if extension_type == "datapack" {
-        let active_world = crate::commands::worlds::get_active_world(server_dir);
-        server_dir.join(&active_world).join("datapacks")
-    } else {
-        let folder = if extension_type == "plugin" { "plugins" } else { "mods" };
-        server_dir.join(folder)
-    };
+    let dest_dir = extension_dir(server_dir, extension_type)?;
 
-    fs::create_dir_all(&dest_dir).map_err(|e| format!("Error al crear la carpeta de destino: {}", e))?;
+    fs::create_dir_all(&dest_dir)
+        .map_err(|e| format!("Error al crear la carpeta de destino: {}", e))?;
 
     let mut imported_count = 0;
     for file_path_str in file_paths {
@@ -522,7 +582,8 @@ pub fn import_local_extensions(server_dir: &Path, file_paths: Vec<String>, exten
         };
 
         let target_path = dest_dir.join(file_name);
-        fs::copy(src_path, &target_path).map_err(|e| format!("Error copiando {:?}: {}", file_name, e))?;
+        fs::copy(src_path, &target_path)
+            .map_err(|e| format!("Error copiando {:?}: {}", file_name, e))?;
         imported_count += 1;
     }
 
@@ -530,21 +591,30 @@ pub fn import_local_extensions(server_dir: &Path, file_paths: Vec<String>, exten
 }
 
 #[tauri::command]
-pub fn importar_extensiones_locales(
-    state: tauri::State<crate::core::runtime::AppState>,
+pub async fn importar_extensiones_locales(
+    state: tauri::State<'_, crate::core::runtime::AppState>,
     file_paths: Vec<String>,
     extension_type: String,
 ) -> Result<usize, String> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
-    import_local_extensions(&path, file_paths, &extension_type)
+    tauri::async_runtime::spawn_blocking(move || {
+        import_local_extensions(&path, file_paths, &extension_type)
+    })
+    .await
+    .map_err(|e| format!("La importación se interrumpió: {e}"))?
 }
 
 #[tauri::command]
-pub fn listar_extensiones(state: tauri::State<crate::core::runtime::AppState>) -> Result<Vec<ExtensionInfo>, String> {
+pub async fn listar_extensiones(
+    state: tauri::State<'_, crate::core::runtime::AppState>,
+) -> Result<Vec<ExtensionInfo>, String> {
+    // Abre cada .jar para leer sus metadatos: con muchos mods tarda.
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
-    get_extensions(&path)
+    tauri::async_runtime::spawn_blocking(move || get_extensions(&path))
+        .await
+        .map_err(|e| format!("No se pudieron listar las extensiones: {e}"))?
 }
 
 #[tauri::command]
@@ -582,32 +652,71 @@ pub async fn instalar_extension(
 }
 
 #[tauri::command]
-pub fn detectar_motor_servidor(state: tauri::State<crate::core::runtime::AppState>) -> Result<String, String> {
+pub async fn detectar_motor_servidor(
+    state: tauri::State<'_, crate::core::runtime::AppState>,
+) -> Result<String, String> {
+    // Puede recorrer todas las entradas del .jar del servidor.
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
-    Ok(detect_server_engine(&path, &session.jar_file_name))
+    tauri::async_runtime::spawn_blocking(move || {
+        detect_server_engine(&path, &session.jar_file_name)
+    })
+    .await
+    .map_err(|e| format!("No se pudo detectar el motor del servidor: {e}"))
 }
 
 #[tauri::command]
-pub fn detectar_version_minecraft(state: tauri::State<crate::core::runtime::AppState>) -> Result<String, String> {
+pub async fn detectar_version_minecraft(
+    state: tauri::State<'_, crate::core::runtime::AppState>,
+) -> Result<String, String> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
-    Ok(detect_minecraft_version(&path, &session.jar_file_name))
+    tauri::async_runtime::spawn_blocking(move || {
+        detect_minecraft_version(&path, &session.jar_file_name)
+    })
+    .await
+    .map_err(|e| format!("No se pudo detectar la versión de Minecraft: {e}"))
 }
 
 const CLIENT_ONLY_MOD_PATTERNS: &[&str] = &[
-    "xaero", "minimap", "journeymap", "iris", "sodium", "rubidium",
-    "oculus", "embeddium", "entityculling", "notenoughanimations",
-    "appleskin", "modmenu", "controlling", "inventoryhud", "optifine",
-    "zoom", "dynamiclights", "itemphysic", "continuity", "indium",
-    "resourcify", "soundphysics", "skinlayers", "3dskinlayers",
-    "cherishedworlds", "borderless", "smoothboot", "lazydfu",
-    "ferritecore", "reeses-sodium-options"
+    "xaero",
+    "minimap",
+    "journeymap",
+    "iris",
+    "sodium",
+    "rubidium",
+    "oculus",
+    "embeddium",
+    "entityculling",
+    "notenoughanimations",
+    "appleskin",
+    "modmenu",
+    "controlling",
+    "inventoryhud",
+    "optifine",
+    "zoom",
+    "dynamiclights",
+    "itemphysic",
+    "continuity",
+    "indium",
+    "resourcify",
+    "soundphysics",
+    "skinlayers",
+    "3dskinlayers",
+    "cherishedworlds",
+    "borderless",
+    "smoothboot",
+    "lazydfu",
+    "ferritecore",
+    "reeses-sodium-options",
 ];
 
 #[tauri::command]
-pub fn deshabilitar_mods_cliente_en_ruta(server_dir: String) -> Result<usize, String> {
-    let mods_path = std::path::Path::new(&server_dir).join("mods");
+pub fn deshabilitar_mods_cliente_en_ruta(
+    state: tauri::State<crate::core::runtime::AppState>,
+) -> Result<usize, String> {
+    let session = crate::core::runtime::current_session(&state.runtime)?;
+    let mods_path = std::path::Path::new(&session.server_dir).join("mods");
     if !mods_path.is_dir() {
         return Ok(0);
     }
@@ -618,14 +727,18 @@ pub fn deshabilitar_mods_cliente_en_ruta(server_dir: String) -> Result<usize, St
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_file() {
-            let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+            let name = path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_lowercase();
             if (name.ends_with(".jar") || name.ends_with(".zip")) && !name.ends_with(".disabled") {
                 let is_client_only = CLIENT_ONLY_MOD_PATTERNS.iter().any(|p| name.contains(p));
                 if is_client_only {
                     let file_stem = path.file_name().unwrap().to_string_lossy();
                     let new_name = format!("{}.disabled", file_stem);
                     let new_path = mods_path.join(new_name);
-                    if let Ok(_) = fs::rename(&path, &new_path) {
+                    if fs::rename(&path, &new_path).is_ok() {
                         count += 1;
                     }
                 }
@@ -636,3 +749,31 @@ pub fn deshabilitar_mods_cliente_en_ruta(server_dir: String) -> Result<usize, St
     Ok(count)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extension_dir_valida_tipo_y_mundo_activo() {
+        let server = std::env::temp_dir().join(format!(
+            "ext-dir-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&server).unwrap();
+
+        assert_eq!(extension_dir(&server, "mod").unwrap(), server.join("mods"));
+        assert!(extension_dir(&server, "otro").is_err());
+
+        fs::write(server.join("server.properties"), "level-name=../../fuera\n").unwrap();
+        assert!(extension_dir(&server, "datapack").is_err());
+
+        fs::create_dir_all(server.join("plugins")).unwrap();
+        assert!(delete_extension(&server, "../server.properties", "plugin").is_err());
+        assert!(server.join("server.properties").exists());
+
+        fs::remove_dir_all(server).unwrap();
+    }
+}

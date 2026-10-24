@@ -1,12 +1,13 @@
 use crate::{
+    commands::java::{default_java_path, validate_java_path},
+    commands::server_files::write_start_script,
     core::constants::{
         APP_CONFIG_FILE_NAME, DEFAULT_MEMORY_GB, SESSION_METADATA_FILE_NAME, START_SCRIPT_NAME,
     },
-    commands::java::{default_java_path, validate_java_path},
     core::models::{AppConfig, NewServerRequest, ServerSession, UpdateServerConfigRequest},
-    commands::server_files::write_start_script,
     core::runtime::{
-        current_session, ensure_server_is_idle, sync_runtime_from_saved_config, update_active_session,
+        current_session, ensure_server_is_idle, sync_runtime_from_saved_config,
+        update_active_session,
     },
 };
 use std::{
@@ -106,12 +107,15 @@ fn parse_memory_token(token: &str) -> Option<u32> {
 
 pub fn detect_version_from_jar_name(jar_name: &str) -> String {
     let lower = jar_name.to_lowercase();
-    
+
     // NeoForge version pattern handling: neoforge-20.4.x -> 1.20.4, neoforge-21.1.x -> 1.21.1, etc.
     if lower.contains("neoforge") {
         if let Some(pos) = lower.find("neoforge-") {
             let rest = &lower[pos + 9..];
-            let num_part: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+            let num_part: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_digit() || *c == '.')
+                .collect();
             let parts: Vec<&str> = num_part.split('.').collect();
             if parts.len() >= 2 {
                 if parts[0] == "47" && parts[1] == "1" {
@@ -119,7 +123,11 @@ pub fn detect_version_from_jar_name(jar_name: &str) -> String {
                 } else if parts[0] == "20" {
                     return format!("1.20.{}", parts[1]);
                 } else if parts[0] == "21" {
-                    return if parts[1] == "0" { "1.21".to_string() } else { format!("1.21.{}", parts[1]) };
+                    return if parts[1] == "0" {
+                        "1.21".to_string()
+                    } else {
+                        format!("1.21.{}", parts[1])
+                    };
                 } else if parts[0] == "26" {
                     return format!("1.26.{}", parts[1]);
                 }
@@ -131,7 +139,11 @@ pub fn detect_version_from_jar_name(jar_name: &str) -> String {
     let chars: Vec<char> = jar_name.chars().collect();
     let mut i = 0;
     while i < chars.len() {
-        if chars[i] == '1' && i + 2 < chars.len() && chars[i+1] == '.' && chars[i+2].is_ascii_digit() {
+        if chars[i] == '1'
+            && i + 2 < chars.len()
+            && chars[i + 1] == '.'
+            && chars[i + 2].is_ascii_digit()
+        {
             let mut j = i;
             while j < chars.len() {
                 let c = chars[j];
@@ -182,7 +194,7 @@ fn infer_session_from_directory(server_dir: &Path) -> Result<ServerSession, Stri
             .flat_map(|line| line.split_whitespace().map(str::to_string))
             .collect();
 
-        if let Some(first_token) = tokens.first() {
+        if let Some(first_token) = tokens.iter().find(|token| token.as_str() != "exec") {
             let parsed_java = first_token.trim_matches(|c| c == '\'' || c == '"');
             if Path::new(parsed_java).is_file() {
                 java_path = parsed_java.to_string();
@@ -347,11 +359,8 @@ pub fn create_server_session(request: NewServerRequest) -> Result<ServerSession,
         minecraft_version,
     };
 
-    let is_forge_or_neoforge = session.jar_file_name.to_lowercase().contains("forge")
-        || session.jar_file_name.ends_with("-installer.jar")
-        || server_dir.join("run.sh").is_file()
-        || server_dir.join("run.bat").is_file()
-        || server_dir.join("user_jvm_args.txt").is_file();
+    let is_forge_or_neoforge =
+        crate::commands::server_files::is_forge_server(&session, &server_dir);
 
     if !is_forge_or_neoforge {
         write_start_script(&session)?;
@@ -397,9 +406,11 @@ pub fn update_server_session_config(
     }
 
     if server_name != session.server_name {
-        let parent_dir = server_dir.parent().ok_or_else(|| "No se pudo obtener la carpeta principal del servidor.".to_string())?;
+        let parent_dir = server_dir
+            .parent()
+            .ok_or_else(|| "No se pudo obtener la carpeta principal del servidor.".to_string())?;
         let new_server_dir = parent_dir.join(&server_name);
-        
+
         if new_server_dir.exists() {
             return Err(format!(
                 "La carpeta `{}` ya existe. Elige otro nombre para el servidor.",
@@ -409,7 +420,7 @@ pub fn update_server_session_config(
 
         std::fs::rename(&server_dir, &new_server_dir)
             .map_err(|e| format!("No se pudo renombrar la carpeta del servidor: {e}"))?;
-        
+
         server_dir = new_server_dir;
     }
 
@@ -436,13 +447,14 @@ pub fn update_server_session_config(
             .ok_or_else(|| "No se pudo leer el nombre del archivo `.jar`.".to_string())?
             .to_string();
 
-        let is_temp = jar_file_name.starts_with("temp_") && server_jar_path.parent() == Some(&server_dir);
+        let is_temp =
+            jar_file_name.starts_with("temp_") && server_jar_path.parent() == Some(&server_dir);
         if is_temp {
             jar_file_name = jar_file_name.strip_prefix("temp_").unwrap().to_string();
         }
 
         let destination_jar = server_dir.join(&jar_file_name);
-        
+
         if is_temp {
             fs::rename(&server_jar_path, &destination_jar)
                 .map_err(|e| format!("No se pudo renombrar el archivo temporal: {e}"))?;
@@ -450,7 +462,7 @@ pub fn update_server_session_config(
             fs::copy(&server_jar_path, &destination_jar)
                 .map_err(|e| format!("No se pudo copiar el archivo del servidor: {e}"))?;
         }
-        
+
         // Eliminar el archivo .jar anterior si es diferente
         if jar_file_name != session.jar_file_name {
             let old_jar_path = server_dir.join(&session.jar_file_name);
@@ -478,11 +490,8 @@ pub fn update_server_session_config(
         minecraft_version,
     };
 
-    let is_forge_or_neoforge = updated_session.jar_file_name.to_lowercase().contains("forge")
-        || updated_session.jar_file_name.ends_with("-installer.jar")
-        || server_dir.join("run.sh").is_file()
-        || server_dir.join("run.bat").is_file()
-        || server_dir.join("user_jvm_args.txt").is_file();
+    let is_forge_or_neoforge =
+        crate::commands::server_files::is_forge_server(&updated_session, &server_dir);
 
     if !is_forge_or_neoforge {
         write_start_script(&updated_session)?;
@@ -503,11 +512,15 @@ pub fn validate_existing_session(session: &ServerSession) -> Result<(), String> 
 
     let exists = if is_installer {
         jar_path.is_file()
-            || server_dir.join(format!("{}.done", session.jar_file_name)).is_file()
+            || server_dir
+                .join(format!("{}.done", session.jar_file_name))
+                .is_file()
             || server_dir.join("run.sh").is_file()
             || server_dir.join("run.bat").is_file()
             || server_dir.join("user_jvm_args.txt").is_file()
-            || server_dir.join(session.jar_file_name.replace("-installer.jar", ".jar")).is_file()
+            || server_dir
+                .join(session.jar_file_name.replace("-installer.jar", ".jar"))
+                .is_file()
     } else {
         jar_path.is_file()
     };
@@ -529,13 +542,11 @@ pub fn validate_existing_session(session: &ServerSession) -> Result<(), String> 
         ..session.clone()
     };
 
-    let is_forge_or_neoforge = session.jar_file_name.to_lowercase().contains("forge")
-        || session.jar_file_name.ends_with("-installer.jar")
-        || server_dir.join("run.sh").is_file()
-        || server_dir.join("run.bat").is_file()
-        || server_dir.join("user_jvm_args.txt").is_file();
+    let is_forge_or_neoforge = crate::commands::server_files::is_forge_server(session, &server_dir);
 
-    if !is_forge_or_neoforge && (normalized_session.managed_by_app || !server_dir.join(START_SCRIPT_NAME).is_file()) {
+    if !is_forge_or_neoforge
+        && (normalized_session.managed_by_app || !server_dir.join(START_SCRIPT_NAME).is_file())
+    {
         write_start_script(&normalized_session)?;
     }
 
@@ -639,6 +650,21 @@ pub fn iniciar_servidor_actual(
     Ok(crate::core::runtime::build_snapshot(&runtime_guard))
 }
 
+/// Solo se manda a la papelera una carpeta que la app conoce como servidor guardado y que
+/// tiene su archivo de sesión: así una ruta cualquiera del frontend no puede borrar nada.
+fn ensure_deletable_server_dir(path: &Path, config: &AppConfig) -> Result<(), String> {
+    let is_saved = config
+        .saved_servers
+        .iter()
+        .any(|saved| Path::new(saved.server_dir.trim()) == path);
+    if !is_saved || !session_metadata_path(path).is_file() {
+        return Err(
+            "Solo se pueden borrar carpetas de servidores creados o abiertos en Lodestone.".into(),
+        );
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn remover_servidor_guardado(
     app_handle: tauri::AppHandle,
@@ -649,14 +675,17 @@ pub fn remover_servidor_guardado(
     ensure_server_is_idle(&state.runtime)?;
 
     let path = PathBuf::from(server_dir.trim());
+    let mut config = load_app_config(&app_handle)?;
     if delete_files && path.is_dir() {
+        ensure_deletable_server_dir(&path, &config)?;
         trash::delete(&path)
             .map_err(|e| format!("No se pudo mover la carpeta del servidor a la papelera: {e}"))?;
     }
 
-    let mut config = load_app_config(&app_handle)?;
-    config.saved_servers.retain(|s| s.server_dir != server_dir.trim());
-    
+    config
+        .saved_servers
+        .retain(|s| s.server_dir != server_dir.trim());
+
     if let Some(active) = &config.active_session {
         if active.server_dir == server_dir.trim() {
             config.active_session = None;
@@ -679,6 +708,8 @@ pub fn actualizar_configuracion_servidor(
     state: tauri::State<crate::core::runtime::AppState>,
     request: UpdateServerConfigRequest,
 ) -> Result<crate::core::models::AppSnapshot, String> {
+    // Renombrar la carpeta o reemplazar el .jar con el servidor encendido lo rompería.
+    ensure_server_is_idle(&state.runtime)?;
     let session = current_session(&state.runtime)?;
     let updated_session = update_server_session_config(&session, request)?;
     update_active_session(&app_handle, &state.runtime, Some(updated_session.clone()))?;
@@ -686,7 +717,10 @@ pub fn actualizar_configuracion_servidor(
     let _ = crate::core::events::emit_log_i18n(
         &app_handle,
         crate::core::models::LogKind::System,
-        format!("Configuración de `{}` actualizada.", updated_session.server_name),
+        format!(
+            "Configuración de `{}` actualizada.",
+            updated_session.server_name
+        ),
         "terminal.config_updated",
         Some(serde_json::json!({ "name": &updated_session.server_name })),
     );
@@ -701,7 +735,10 @@ pub fn actualizar_configuracion_servidor(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
 
     fn temp_test_dir(name: &str) -> PathBuf {
         let unique = SystemTime::now()
@@ -709,6 +746,37 @@ mod tests {
             .unwrap()
             .as_nanos();
         std::env::temp_dir().join(format!("{name}-{unique}"))
+    }
+
+    #[test]
+    fn ensure_deletable_server_dir_exige_servidor_guardado_con_sesion() {
+        let server_dir = temp_test_dir("deletable-server");
+        fs::create_dir_all(&server_dir).unwrap();
+        let session = ServerSession {
+            server_name: "demo".into(),
+            server_dir: server_dir.to_string_lossy().to_string(),
+            jar_file_name: "server.jar".into(),
+            java_path: "/usr/bin/java".into(),
+            memory_gb: 2,
+            managed_by_app: true,
+            minecraft_version: None,
+        };
+        let mut config = AppConfig::default();
+
+        // Sin estar en la lista de guardados: rechazado.
+        assert!(ensure_deletable_server_dir(&server_dir, &config).is_err());
+
+        // En la lista pero sin archivo de sesión: rechazado.
+        config.saved_servers.push(session.clone());
+        assert!(ensure_deletable_server_dir(&server_dir, &config).is_err());
+
+        save_session_metadata(&session).unwrap();
+        assert!(ensure_deletable_server_dir(&server_dir, &config).is_ok());
+
+        // Otra carpeta (p. ej. la carpeta personal) nunca se acepta.
+        assert!(ensure_deletable_server_dir(&std::env::temp_dir(), &config).is_err());
+
+        fs::remove_dir_all(server_dir).unwrap();
     }
 
     #[test]
@@ -768,6 +836,8 @@ mod tests {
         assert_eq!(updated.server_name, "demo-v2");
         assert_eq!(updated.jar_file_name, "source.jar");
         assert_eq!(updated.memory_gb, 8);
-        assert!(PathBuf::from(&updated.server_dir).join("source.jar").is_file());
+        assert!(PathBuf::from(&updated.server_dir)
+            .join("source.jar")
+            .is_file());
     }
 }

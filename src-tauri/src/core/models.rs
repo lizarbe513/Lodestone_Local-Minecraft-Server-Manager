@@ -60,11 +60,13 @@ impl<'de> Deserialize<'de> for ServerSession {
         }
 
         let raw = ServerSessionRaw::deserialize(deserializer)?;
-        let memory_gb = raw.memory_gb.or_else(|| {
-            raw.memory_mb
-                .map(|memory_mb| memory_mb.saturating_div(1024))
-        })
-        .unwrap_or(DEFAULT_MEMORY_GB);
+        let memory_gb = raw
+            .memory_gb
+            .or_else(|| {
+                raw.memory_mb
+                    .map(|memory_mb| memory_mb.saturating_div(1024))
+            })
+            .unwrap_or(DEFAULT_MEMORY_GB);
 
         Ok(Self {
             server_name: raw.server_name,
@@ -161,7 +163,8 @@ mod tests {
             "active_session": null,
             "saved_servers": []
         }"#;
-        let config: AppConfig = serde_json::from_str(json_data).expect("Failed to deserialize AppConfig");
+        let config: AppConfig =
+            serde_json::from_str(json_data).expect("Failed to deserialize AppConfig");
         assert!(config.active_session.is_none());
         assert!(config.saved_servers.is_empty());
     }
