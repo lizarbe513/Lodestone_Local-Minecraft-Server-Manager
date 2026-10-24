@@ -1,172 +1,241 @@
 <div align="center">
 
-<img src="docs/assets/icon.png" width="96" height="96" alt="Lodestone Icon" />
+<img src="docs/assets/icon.png" width="120" height="120" alt="Lodestone Icon" />
 
-# 🧭 Lodestone
-### The Modern Minecraft Server Manager
+# Lodestone
 
-**La forma más sencilla, visual y moderna de crear, configurar y gestionar servidores de Minecraft Java Edition locales.**
+### El gestor moderno de servidores de Minecraft Java
 
-[![Rust](https://img.shields.io/badge/Rust-1.75%2B-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![Tauri v2](https://img.shields.io/badge/Tauri-v2.0-24C8DB?logo=tauri&logoColor=white)](https://tauri.app/)
-[![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS-blue)](#-requisitos-del-sistema)
-[![Minecraft](https://img.shields.io/badge/Minecraft-Java%20Edition-green?logo=minecraft&logoColor=white)](https://minecraft.net/)
+**Crea, configura y administra servidores locales de Minecraft Java Edition con una interfaz visual,<br/>sin tocar la terminal ni editar archivos a mano.**
 
-[Instalación Rápida](#-instalación-en-un-comando) •
-[Características](#-características-principales) •
-[Guía de Uso](#-guía-de-uso-para-el-usuario-final) •
-[Motores Soportados](#-motores-de-servidor-soportados) •
-[Compilación](#-compilación-y-desarrollo) •
-[Licencia](#-licencia)
+<br/>
+
+[![Release](https://img.shields.io/github/v/release/lizarbe513/Lodestone-Minecraft-ServerManager?include_prereleases&style=for-the-badge&color=4a8c2a&label=Versi%C3%B3n)](https://github.com/lizarbe513/Lodestone-Minecraft-ServerManager/releases)
+[![Licencia](https://img.shields.io/badge/Licencia-GPLv3-blue?style=for-the-badge)](LICENSE)
+[![Plataformas](https://img.shields.io/badge/Linux%20%C2%B7%20Windows%20%C2%B7%20macOS-1f2937?style=for-the-badge)](#-requisitos)
+
+[![Rust](https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![Tauri v2](https://img.shields.io/badge/Tauri%20v2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](https://tauri.app/)
+[![JavaScript](https://img.shields.io/badge/JavaScript%20vanilla-F7DF1E?style=flat-square&logo=javascript&logoColor=black)](#-por-dentro)
+[![Minecraft](https://img.shields.io/badge/Minecraft-Java%20Edition-62B47A?style=flat-square&logo=minecraft&logoColor=white)](https://minecraft.net/)
+
+<br/>
+
+<img src="docs/screenshots/home.png" alt="Panel principal de Lodestone" width="880" />
+
+<br/>
+
+[**⬇️ Descargar**](https://github.com/lizarbe513/Lodestone-Minecraft-ServerManager/releases) ·
+[**✨ Características**](#-características) ·
+[**📖 Guía de uso**](#-guía-de-uso) ·
+[**🛠️ Compilar**](#-compilar-desde-el-código)
 
 </div>
 
 ---
 
-## ⚡ Instalación en un Comando (Linux Desktop)
+## ✨ Características
 
-Puedes clonar e instalar **Lodestone** directamente en tu menú de aplicaciones con este comando:
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🚀 Creación en un clic
+Descarga automáticamente el motor y la versión que elijas, o usa tu propio `.jar`. Lodestone genera el script de arranque (`start.sh` / `start.bat`) por ti.
+
+</td>
+<td width="50%" valign="top">
+
+### 💻 Consola en tiempo real
+Envía comandos (`op`, `gamemode`, `whitelist`, `stop`…) y mira los registros con resaltado de sintaxis, además del consumo de RAM y el estado del servidor.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🧠 Diagnóstico inteligente
+Detecta al instante los fallos más comunes: **Java incompatible**, **RAM insuficiente** o **puerto ya ocupado**, y te explica qué hacer en la propia consola.
+
+</td>
+<td width="50%" valign="top">
+
+### 🧩 Mods, plugins y datapacks
+Instálalos, actívalos o desactívalos desde la interfaz. Compatible con modpacks de Modrinth (`.mrpack`).
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🗺️ Mundos y respaldos
+Cambia el mundo activo, renómbralo, importa un `.zip` o crea copias de seguridad completas del servidor.
+
+</td>
+<td width="50%" valign="top">
+
+### 🎨 A tu estilo
+Interfaz en **español e inglés**, temas, colores de acento, fuentes, y efectos de sonido personalizables.
+
+</td>
+</tr>
+</table>
+
+Además: lista de **acceso rápido** a tus servidores guardados, gestión de **jugadores** (operadores, whitelist, baneos), editor de **propiedades** y aceptación del **EULA** con un solo botón.
+
+---
+
+## ⚡ Instalación
+
+### Opción 1 · Descargar el instalador
+
+Ve a la página de [**Releases**](https://github.com/lizarbe513/Lodestone-Minecraft-ServerManager/releases) y descarga el paquete para tu sistema (Windows, macOS o Linux).
+
+### Opción 2 · Un comando en Linux
 
 ```bash
 git clone https://github.com/lizarbe513/Lodestone-Minecraft-ServerManager.git && cd Lodestone-Minecraft-ServerManager && ./install.sh
 ```
 
-> **¿Qué hace el instalador?**
-> 1. Compila o copia el binario optimizado a `~/.local/bin/lodestone`.
-> 2. Registra el icono oficial del bloque de Lodestone en tu sistema.
-> 3. Genera el lanzador `lodestone.desktop` para que aparezca inmediatamente en tu lanzador de aplicaciones (Rofi, Wofi, GNOME, KDE, Hyprland, etc.).
-> 4. Para desinstalarlo en cualquier momento: `./install.sh --uninstall`.
+<details>
+<summary><b>¿Qué hace el instalador?</b></summary>
+
+1. Compila o copia el binario optimizado a `~/.local/bin/lodestone`.
+2. Registra el icono de Lodestone en tu sistema.
+3. Genera el lanzador `lodestone.desktop` para que aparezca en tu menú (Rofi, Wofi, GNOME, KDE, Hyprland…).
+4. Para desinstalar: `./install.sh --uninstall`.
+
+En macOS usa `install-macos.sh`.
+
+</details>
 
 ---
 
-## 🌟 Características Principales
-
-- 🚀 **Asistente de Creación y Descarga:** Descarga automáticamente los archivos necesarios para crear un servidor desde cero, o utiliza tus propios archivos `.jar`.
-- 📁 **Acceso Rápido y Persistencia:** Guarda tus servidores en una lista de acceso rápido para encenderlos o gestionarlos con un solo clic.
-- 💻 **Consola Interactiva en Tiempo Real:** Envía comandos directamente al servidor (`op`, `gamemode`, `stop`, `whitelist`, etc.) y visualiza los registros con resaltado de sintaxis.
-- 🧠 **Diagnóstico Inteligente de Errores JVM:** Detecta automáticamente problemas frecuentes al iniciar el servidor (versión de Java incompatible, falta de memoria RAM asignada o puertos TCP ya ocupados).
-- 🧩 **Gestión de Complementos y Mods:** Administra plugins, mods (con soporte para Modrinth `.mrpack`) y datapacks fácilmente desde una interfaz visual.
-- 🗺️ **Gestión y Respaldo de Mundos:** Cambia el mundo activo, renombra, importa archivos `.zip` o crea copias de seguridad completas de tu servidor.
-- 🎨 **Personalización y Multilenguaje:** Soporte completo en Español e Inglés, selector de temas y paletas visuales personalizadas.
-
----
-
-## 📸 Capturas de Pantalla
+## 🧰 Motores soportados
 
 <div align="center">
-  <img src="docs/screenshots/home.png" alt="Panel Principal de Lodestone" width="850">
-  <p><em>Panel principal: acceso directo a servidores guardados, creación rápida y personalización.</em></p>
+
+| Motor | Ideal para | Fuente de descarga |
+| :--- | :--- | :--- |
+| 🟩 **Vanilla** | Jugar tal cual lo hizo Mojang | Manifiesto oficial de Mojang |
+| 📄 **Paper** | Rendimiento y plugins | API Paper v3 |
+| 🟣 **Purpur** | Más rendimiento y configuración | API PurpurMC |
+| 🧵 **Fabric** | Mods ligeros | Fabric Meta |
+| 🔨 **Forge** | Mods clásicos | Promociones de Forge |
+| 🔥 **NeoForge** | Mods de nueva generación | Maven de NeoForged |
+
 </div>
 
 ---
 
-## 📖 Guía de Uso para el Usuario Final
+## 📖 Guía de uso
 
-### 1. Iniciar o Crear un Nuevo Servidor
-1. En la pantalla principal, pulsa sobre **`CREAR`**.
-2. Selecciona la opción que prefieras:
-   - **Descargar motor automáticamente:** Elige el software (Vanilla, Paper, Purpur, Fabric, Forge, NeoForge) y la versión de Minecraft deseada.
-   - **Archivo `.jar` existente:** Si ya tienes el ejecutable descargado en tu ordenador, selecciónalo directamente.
-3. Elige el directorio donde se ubicarán los archivos del servidor y asígnale un nombre descriptivo.
-4. Ajusta la memoria RAM en GB (ej. `4 GB`) y selecciona la versión de Java adecuada.
-5. Pulsa **`Iniciar Servidor`**. La aplicación preparará el entorno, generará el script de arranque (`start.sh` en Linux o `start.bat` en Windows) y comenzará el proceso.
+<details open>
+<summary><b>1 · Crear un servidor nuevo</b></summary>
 
-### 2. Aceptar el Acuerdo de Licencia (EULA)
-La primera vez que arranques cualquier servidor oficial de Minecraft, se pausará solicitando la aceptación del EULA de Mojang:
-- Lodestone detectará el estado automáticamente y te mostrará un botón para **Aceptar EULA y Reiniciar** con un solo clic sin necesidad de editar archivos manualmente.
+1. En la pantalla principal pulsa **`CREAR`**.
+2. Elige **descargar el motor automáticamente** (software + versión de Minecraft) o selecciona un **`.jar` existente**.
+3. Escoge la carpeta del servidor y ponle un nombre.
+4. Ajusta la RAM (por ejemplo `4 GB`) y la versión de Java.
+5. Pulsa **`Iniciar Servidor`**. Lodestone prepara todo y arranca el proceso.
 
-### 3. Abrir un Servidor Ya Existente
-1. En la pantalla principal, pulsa sobre **`ABRIR`**.
-2. Selecciona la carpeta donde reside tu servidor de Minecraft existente.
-3. La aplicación detectará automáticamente el archivo `.jar` principal, la configuración de arranque y los mundos disponibles.
+</details>
 
-### 4. Administrar el Servidor en Ejecución
-- **Terminal:** Utiliza la barra de entrada inferior para ejecutar comandos de servidor (`op <jugador>`, `whitelist add <jugador>`, `time set day`, etc.).
-- **Monitor de Recursos:** Observa el consumo de memoria RAM y el estado del servidor en tiempo real.
-- **Configuración y Propiedades:** Modifica propiedades como `server-port`, `motd`, `difficulty` o `max-players` directamente desde la pestaña de propiedades.
+<details>
+<summary><b>2 · Aceptar el EULA</b></summary>
 
----
+La primera vez, el servidor se detiene pidiendo aceptar el EULA de Mojang. Lodestone lo detecta y te muestra un botón **Aceptar EULA y Reiniciar**: sin editar archivos.
 
-## ⚙️ Motores de Servidor Soportados
+</details>
 
-| Motor | Tipo | Soporte en App |
-| :--- | :--- | :---: |
-| **Vanilla** | Oficial Mojang | ✅ Completo |
-| **PaperMC** | Servidor optimizado / Plugins | ✅ Completo (API Paper v3) |
-| **Purpur** | Alto rendimiento / Plugins | ✅ Completo (API PurpurMC) |
-| **Fabric** | Servidor ligero para Mods | ✅ Completo (API Fabric Meta) |
-| **Forge** | Servidor para Mods | ✅ Completo (Instalador Forge) |
-| **NeoForge** | Nueva generación de Mods | ✅ Completo (Maven NeoForged) |
+<details>
+<summary><b>3 · Abrir un servidor que ya tienes</b></summary>
+
+Pulsa **`ABRIR`** y elige la carpeta. Lodestone detecta el `.jar`, la configuración de arranque y los mundos disponibles.
+
+</details>
+
+<details>
+<summary><b>4 · Administrar el servidor en marcha</b></summary>
+
+- **Consola:** escribe comandos en la barra inferior (`op <jugador>`, `time set day`…).
+- **Monitor:** consumo de RAM y estado en tiempo real.
+- **Propiedades:** edita `server-port`, `motd`, `difficulty`, `max-players`… desde su pestaña.
+
+</details>
 
 ---
 
-## 🛡️ Seguridad Integrada
+## 🛡️ Seguridad
 
-- **Protección Anti Zip-Slip (Path Traversal):** Todas las operaciones de extracción (mundos `.zip`, modpacks `.mrpack` o restauraciones de respaldos) validan estrictamente las rutas relativas para evitar vulnerabilidades en el sistema de archivos.
-- **Sanitización de Rutas:** Protección ante secuencias de escape de directorios (`..`) en la edición y lectura de archivos de configuración.
-- **Inspección de Puertos:** Verificación previa de puertos de red para advertir de colisiones antes de ejecutar el servidor.
-
----
-
-## 💻 Requisitos del Sistema
-
-- **Sistema Operativo:** Linux (Ubuntu/Debian, Arch/Omarchy, Fedora), Windows 10/11, o macOS.
-- **Java Runtime Environment (JRE / JDK):**
-  - **Java 21:** Recomendado para Minecraft 1.20.5 en adelante.
-  - **Java 17:** Recomendado para Minecraft 1.18 a 1.20.4.
-  - **Java 8:** Requerido para versiones antiguas (Minecraft 1.12.2 o anteriores).
-- **Librerías gráficas (sólo en Linux):**
-  - GTK 3 y WebKit2GTK (generalmente preinstaladas en la mayoría de distribuciones).
-  - En Arch Linux: `sudo pacman -S webkit2gtk gst-plugins-good`
+- **Anti Zip-Slip:** la extracción de mundos `.zip`, modpacks `.mrpack` y respaldos valida cada ruta para impedir escribir fuera de la carpeta destino.
+- **Rutas saneadas:** se bloquean secuencias `..` al leer y editar archivos de configuración.
+- **Comprobación de puertos:** avisa de colisiones antes de arrancar el servidor.
 
 ---
 
-## 🛠️ Compilación y Desarrollo
+## 💻 Requisitos
 
-Si deseas compilar la aplicación desde el código fuente o contribuir al desarrollo:
+| | |
+| :--- | :--- |
+| **Sistema** | Linux (Ubuntu/Debian, Arch/Omarchy, Fedora), Windows 10/11 o macOS |
+| **Java 21** | Minecraft 1.20.5 en adelante |
+| **Java 17** | Minecraft 1.18 a 1.20.4 |
+| **Java 8** | Minecraft 1.12.2 y anteriores |
+| **Linux** | GTK 3 y WebKit2GTK (en Arch: `sudo pacman -S webkit2gtk gst-plugins-good`) |
 
-### 1. Clonar el Repositorio
+---
+
+## 🔬 Por dentro
+
+Lodestone es una app **Tauri v2**: un backend en **Rust** que gestiona el proceso del servidor, y una interfaz en **JavaScript vanilla** (sin bundler) que se comunica con él por comandos IPC y eventos.
+
+```mermaid
+flowchart LR
+    UI["🖥️ Interfaz<br/>JS vanilla · HTML · CSS"] -- "invoke (comandos)" --> BE["🦀 Backend Rust<br/>Tauri v2"]
+    BE -- "server-status · server-log" --> UI
+    BE --> MC["⛏️ Proceso del servidor<br/>Minecraft Java"]
+    UI -. "descargas de motores" .-> API[("APIs: Paper · Purpur<br/>Fabric · Forge · NeoForge")]
+```
+
+---
+
+## 🛠️ Compilar desde el código
+
+<details>
+<summary><b>Ver instrucciones de desarrollo</b></summary>
+
+**Requisitos:** [Rust y Cargo](https://rustup.rs/) 1.75+ y [Tauri CLI](https://tauri.app/start/) v2.
+
 ```bash
+# Tauri CLI (Arch Linux)
+sudo pacman -S cargo-tauri
+# o con Cargo
+cargo install tauri-cli --version "^2"
+
 git clone https://github.com/lizarbe513/Lodestone-Minecraft-ServerManager.git
 cd Lodestone-Minecraft-ServerManager
+
+cargo tauri dev                                      # modo desarrollo
+cargo test --manifest-path src-tauri/Cargo.toml      # pruebas
+cargo tauri build                                    # binario de producción
 ```
 
-### 2. Requisitos de Desarrollo
-- [Rust & Cargo](https://rustup.rs/) (v1.75+)
-- [Tauri CLI](https://tauri.app/start/):
-  ```bash
-  # En Arch Linux:
-  sudo pacman -S cargo-tauri
+El instalador o binario generado queda en `src-tauri/target/release/`.
 
-  # O mediante Cargo:
-  cargo install tauri-cli --version "^2"
-  ```
-
-### 3. Ejecutar en Modo Desarrollo
-```bash
-cargo tauri dev
-```
-
-### 4. Ejecutar Pruebas Automatizadas
-```bash
-cargo test --manifest-path src-tauri/Cargo.toml
-```
-
-### 5. Compilar Binario de Producción (Release)
-```bash
-cargo tauri build
-```
-El instalador empaquetado o binario generado se ubicará en `src-tauri/target/release/`.
+</details>
 
 ---
 
 ## 📄 Licencia
 
-Este proyecto está distribuido bajo la licencia **GNU General Public License v3.0 (GPL-3.0)**, la misma licencia de software libre adoptada por proyectos como **Prism Launcher**. Consulta el archivo [LICENSE](LICENSE) para más detalles.
-
----
+Distribuido bajo la **GNU General Public License v3.0**, la misma que usan proyectos como Prism Launcher. Consulta [LICENSE](LICENSE).
 
 <div align="center">
-  Desarrollado por <strong>lizarbe513</strong> y <strong>Norditeon</strong>
+<br/>
+
+Hecho con 🧭 por <a href="https://github.com/lizarbe513"><b>lizarbe513</b></a> y <b>Norditeon</b>
+
+<sub>Lodestone no es un producto oficial de Mojang ni de Microsoft.</sub>
+
 </div>
