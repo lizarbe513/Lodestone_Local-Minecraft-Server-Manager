@@ -6,7 +6,7 @@ import { initMetrics } from "./features/metrics.js";
 import { setupEvents, registerTauriEvents } from "./core/events.js";
 import { invoke } from "./core/api.js";
 import { applySnapshot, navigateTo } from "./ui/ui.js";
-import { showFeedback, appendLog, normalizeError } from "./utils/utils.js";
+import { showFeedback, appendLog, normalizeError } from "./ui/feedback.js";
 import { appState } from "./core/state.js";
 import { initAudio } from "./ui/audio.js";
 import { initTheme } from "./ui/theme.js";

@@ -3,7 +3,9 @@
 
 import { invoke } from "../core/api.js";
 import { els } from "../core/dom.js";
-import { showFeedback, requestConfirm, requestText, escapeHtml } from "../utils/utils.js";
+import { showFeedback } from "../ui/feedback.js";
+import { requestConfirm, requestText } from "../ui/dialogs.js";
+import { escapeHtml } from "../core/html_safety.js";
 import { t } from "../i18n/i18n.js";
 
 export async function loadWorlds() {

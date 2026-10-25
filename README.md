@@ -212,10 +212,10 @@ flowchart LR
 | `src-tauri/src/core/` (resto) | Modelos compartidos, eventos hacia la interfaz, constantes y diagnóstico de errores de la JVM. |
 | `src/index.html`, `src/views/` | Esqueleto, diálogos compartidos y fragmentos HTML de cada pantalla (`views/configurations/` son las pestañas del control del servidor). |
 | `src/js/main.js` | Carga las vistas, aplica idioma y tema y conecta los eventos. |
-| `src/js/core/` | `api.js` (puente con Rust y APIs de descarga), `dom.js` (elementos), `state.js` (estado global), `events.js` (eventos del backend). |
+| `src/js/core/` | `api.js` (puente con Rust y APIs de descarga), `dom.js` (elementos), `state.js` (estado global), `events.js` (eventos del backend), `html_safety.js` (escape de HTML), `paths.js` (nombres de archivo). |
 | `src/js/modules/` | Lógica de cada pantalla: bienvenida, crear servidor, modpacks, control del servidor, personalización. |
 | `src/js/features/` | Funciones del servidor: arrancar/parar, mundos, jugadores, propiedades, extensiones, backups y tareas, métricas. |
-| `src/js/ui/` | Pintado general, tema, sonido y efectos. |
+| `src/js/ui/` | Pintado general (`ui.js`), avisos y terminal (`feedback.js`), diálogos (`dialogs.js`), tema, sonido y efectos. |
 | `src/js/i18n/` | `t()` y los textos en español e inglés. |
 | `src/css/` | Estilos por capa: variables, tipografía, layout, botones, formularios, componentes, páginas y temas. |
 

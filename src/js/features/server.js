@@ -6,7 +6,9 @@ import { invoke, open, getPaperDownloadUrl, getVanillaDownloadUrl, getPurpurDown
 import { els } from "../core/dom.js";
 import { appState, connectedPlayers } from "../core/state.js";
 import { navigateTo, updateControls, applySnapshot, renderJavaOptions, renderPlayersList } from "../ui/ui.js";
-import { showFeedback, clearLogs, suggestedServerName, normalizeError, appendLog, normalizeMessage, showLoadingOverlay, hideLoadingOverlay, requestConfirm } from "../utils/utils.js";
+import { showFeedback, clearLogs, normalizeError, appendLog, normalizeMessage, showLoadingOverlay, hideLoadingOverlay } from "../ui/feedback.js";
+import { suggestedServerName } from "../core/paths.js";
+import { requestConfirm } from "../ui/dialogs.js";
 import { t } from "../i18n/i18n.js";
 
 export function collectNewServerPayload() {

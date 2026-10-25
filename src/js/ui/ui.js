@@ -4,7 +4,9 @@
 
 import { appState, statusLabels, connectedPlayers, globals } from "../core/state.js";
 import { els } from "../core/dom.js";
-import { showFeedback, clearLogs, requestConfirm, escapeHtml } from "../utils/utils.js";
+import { showFeedback, clearLogs } from "./feedback.js";
+import { requestConfirm } from "./dialogs.js";
+import { escapeHtml } from "../core/html_safety.js";
 import { invoke, ask } from "../core/api.js";
 import { updateMetrics, clearMetrics } from "../features/metrics.js";
 import { loadTasks } from "../features/backups.js";

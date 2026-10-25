@@ -3,7 +3,9 @@
 
 import { invoke, open } from "../core/api.js";
 import { els } from "../core/dom.js";
-import { showFeedback, requestConfirm, openImageLightbox, escapeHtml, sanitizeHtml } from "../utils/utils.js";
+import { showFeedback } from "../ui/feedback.js";
+import { requestConfirm, openImageLightbox } from "../ui/dialogs.js";
+import { escapeHtml, sanitizeHtml } from "../core/html_safety.js";
 import { t, onLanguageChange } from "../i18n/i18n.js";
 
 // Variable de estado local para el motor y la categoría activa

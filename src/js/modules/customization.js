@@ -14,7 +14,7 @@ import {
   playClickSound, playTypingSound 
 } from "../ui/audio.js";
 import { getOverscrollEnabled, setOverscrollEnabled } from "../ui/overscroll.js";
-import { showFeedback } from "../utils/utils.js";
+import { showFeedback } from "../ui/feedback.js";
 import { navigateTo } from "../ui/ui.js";
 import { populateLanguageSelector, setLanguage, onLanguageChange, t } from "../i18n/i18n.js";
 

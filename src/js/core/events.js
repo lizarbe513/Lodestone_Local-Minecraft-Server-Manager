@@ -4,7 +4,7 @@
 import { listen } from "./api.js";
 import { appState } from "./state.js";
 import { setStatus, updateControls } from "../ui/ui.js";
-import { showFeedback, appendLog } from "../utils/utils.js";
+import { showFeedback, appendLog } from "../ui/feedback.js";
 import { handleServerLogLine, resetStopRequest } from "../features/server.js";
 import { handleSchedulerStatus } from "../features/backups.js";
 import { t } from "../i18n/i18n.js";

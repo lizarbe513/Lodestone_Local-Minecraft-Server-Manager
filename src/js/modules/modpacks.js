@@ -4,7 +4,8 @@
 import { els } from "../core/dom.js";
 import { appState } from "../core/state.js";
 import { invoke, open } from "../core/api.js";
-import { openImageLightbox, escapeHtml } from "../utils/utils.js";
+import { openImageLightbox } from "../ui/dialogs.js";
+import { escapeHtml } from "../core/html_safety.js";
 import { loadDownloadVersions } from "./create_server.js";
 import { t } from "../i18n/i18n.js";
 

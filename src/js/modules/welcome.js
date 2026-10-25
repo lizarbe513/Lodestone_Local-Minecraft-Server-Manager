@@ -9,7 +9,7 @@ import { resetNewServerForm } from "../features/server.js";
 import { t, setLanguage, getLanguage, onLanguageChange } from "../i18n/i18n.js";
 import { AVAILABLE_LANGUAGES } from "../i18n/locales/index.js";
 import { renderThemeCards } from "./customization.js";
-import { showFeedback } from "../utils/utils.js";
+import { showFeedback } from "../ui/feedback.js";
 
 const STORAGE_WELCOME_SEEN_KEY = "mc_gui_welcome_seen";
 

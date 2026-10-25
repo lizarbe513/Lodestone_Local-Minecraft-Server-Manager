@@ -3,7 +3,8 @@
 
 import { invoke } from "../core/api.js";
 import { els } from "../core/dom.js";
-import { showFeedback, escapeHtml } from "../utils/utils.js";
+import { showFeedback } from "../ui/feedback.js";
+import { escapeHtml } from "../core/html_safety.js";
 import { t } from "../i18n/i18n.js";
 
 export async function checkWhitelistStatus() {
