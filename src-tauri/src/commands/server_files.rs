@@ -344,9 +344,11 @@ pub fn aceptar_eula_y_reiniciar(
 
     if child_alive {
         let _ = crate::core::runtime::send_console_command(&state.runtime, "true");
-        let mut runtime_guard = state.runtime.lock().unwrap();
-        runtime_guard.status = crate::core::models::ServerStatus::Starting;
-        runtime_guard.eula_pending = false;
+        let mut runtime_guard = state
+            .runtime
+            .lock()
+            .map_err(|_| ErrorApp::new("error.state_access"))?;
+        runtime_guard.set_status(crate::core::models::ServerStatus::Starting);
 
         let _ = crate::core::events::emit_log_i18n(
             &app_handle,
@@ -372,8 +374,7 @@ pub fn aceptar_eula_y_reiniciar(
         .lock()
         .map_err(|_| ErrorApp::new("error.state_access"))?;
 
-    runtime_guard.status = crate::core::models::ServerStatus::Offline;
-    runtime_guard.eula_pending = false;
+    runtime_guard.set_status(crate::core::models::ServerStatus::Offline);
 
     Ok(crate::core::runtime::build_snapshot(&runtime_guard))
 }

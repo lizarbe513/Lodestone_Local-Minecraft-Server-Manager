@@ -4,7 +4,7 @@
 use crate::core::constants::DEFAULT_MEMORY_GB;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize, Clone, PartialEq)]
+#[derive(Debug, Serialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum ServerStatus {
     Offline,

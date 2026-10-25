@@ -15,7 +15,7 @@ use crate::{
     core::models::{AppSnapshot, LogKind, ServerSession, ServerStatus},
 };
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 use sysinfo::System;
@@ -40,6 +40,14 @@ pub struct ServerRuntime {
     /// Proceso Java del servidor ya localizado, para no recorrer todos los procesos en cada
     /// lectura de estadísticas.
     pub stats_pid: Option<sysinfo::Pid>,
+}
+
+impl ServerRuntime {
+    /// Cambia el estado; el EULA queda pendiente solo mientras se espera su aceptación.
+    pub fn set_status(&mut self, status: ServerStatus) {
+        self.status = status;
+        self.eula_pending = status == ServerStatus::WaitingEula;
+    }
 }
 
 impl Default for ServerRuntime {
@@ -89,7 +97,7 @@ fn emit_runtime_log_i18n(
 
 pub fn build_snapshot(runtime: &ServerRuntime) -> AppSnapshot {
     AppSnapshot {
-        status: runtime.status.clone(),
+        status: runtime.status,
         active_session: runtime.active_session.clone(),
         java_versions: collect_java_versions(runtime.active_session.as_ref()),
         eula_pending: runtime.eula_pending,
@@ -142,8 +150,7 @@ pub fn sync_runtime_from_saved_config(
 
     if runtime_guard.child.is_none() {
         runtime_guard.active_session = config.active_session;
-        runtime_guard.eula_pending = false;
-        runtime_guard.status = ServerStatus::Offline;
+        runtime_guard.set_status(ServerStatus::Offline);
     }
 
     Ok(())
@@ -356,8 +363,7 @@ fn mark_server_as_running_if_ready(
             .map_err(|_| ErrorApp::new("error.state_access"))?;
 
         if runtime_guard.status == ServerStatus::Starting && runtime_guard.child.is_some() {
-            runtime_guard.status = ServerStatus::Running;
-            runtime_guard.eula_pending = false;
+            runtime_guard.set_status(ServerStatus::Running);
             true
         } else {
             false
@@ -453,108 +459,103 @@ fn java_env_vars(
     vars
 }
 
+/// Ajusta la RAM en `user_jvm_args.txt` de Forge/NeoForge, si existe, sustituyendo -Xmx/-Xms.
+fn write_forge_memory_args(server_dir: &Path, memory_mb: u32) {
+    let jvm_args_path = server_dir.join("user_jvm_args.txt");
+    let Ok(content) = std::fs::read_to_string(&jvm_args_path) else {
+        return;
+    };
+    let mut lines: Vec<String> = content
+        .lines()
+        .filter(|line| {
+            let line = line.trim_start();
+            !line.starts_with("-Xmx") && !line.starts_with("-Xms")
+        })
+        .map(str::to_string)
+        .collect();
+    lines.push(format!("-Xmx{memory_mb}M"));
+    lines.push(format!("-Xms{memory_mb}M"));
+    let _ = std::fs::write(&jvm_args_path, lines.join("\n"));
+}
+
+#[cfg(unix)]
+fn make_executable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    if let Ok(meta) = std::fs::metadata(path) {
+        let mut perms = meta.permissions();
+        perms.set_mode(0o755);
+        let _ = std::fs::set_permissions(path, perms);
+    }
+}
+
+/// Comando de arranque de Forge/NeoForge: el instalador si aún no se instaló, el
+/// `run.bat`/`run.sh` que genera, o el jar con `java -jar` si no hay script.
 pub fn setup_and_spawn_forge_server(
     app_handle: &tauri::AppHandle,
-    server_dir: &std::path::Path,
+    server_dir: &Path,
     session: &ServerSession,
 ) -> Result<tauri_plugin_shell::process::Command, ErrorApp> {
-    // let _ = crate::commands::server_files::ensure_eula_accepted(server_dir); // Let the normal server execution handle EULA creation, not here.
     let memory_mb = session.memory_gb * 1024;
-    let run_bat = server_dir.join("run.bat");
-    let run_sh = server_dir.join("run.sh");
+    write_forge_memory_args(server_dir, memory_mb);
 
-    // Configure memory in user_jvm_args.txt if it exists
-    let jvm_args_path = server_dir.join("user_jvm_args.txt");
-    if jvm_args_path.is_file() {
-        if let Ok(content) = std::fs::read_to_string(&jvm_args_path) {
-            let mut new_lines = Vec::new();
-            for line in content.lines() {
-                if !line.trim_start().starts_with("-Xmx") && !line.trim_start().starts_with("-Xms")
-                {
-                    new_lines.push(line.to_string());
-                }
-            }
-            new_lines.push(format!("-Xmx{}M", memory_mb));
-            new_lines.push(format!("-Xms{}M", memory_mb));
-            let _ = std::fs::write(&jvm_args_path, new_lines.join("\n"));
-        }
-    }
-
+    let shell = app_handle.shell();
     let java_exe = if session.java_path.trim().is_empty() {
         "java".to_string()
     } else {
         session.java_path.clone()
     };
+    let run_bat = server_dir.join("run.bat");
+    let run_sh = server_dir.join("run.sh");
 
-    // Si no existen los scripts de arranque, pero es un instalador, lo corremos como instalador para capturar logs en la consola
-    if !run_bat.is_file() && !run_sh.is_file() && session.jar_file_name.ends_with("-installer.jar")
-    {
-        let installer_path = server_dir.join(&session.jar_file_name);
-        if installer_path.is_file() {
-            return Ok(app_handle
-                .shell()
-                .command(java_exe)
-                .args(["-jar", &session.jar_file_name, "--installServer"])
-                .current_dir(server_dir));
-        }
-    }
-
-    let target_jar = session.jar_file_name.replace("-installer.jar", ".jar");
-    let mem_arg_xmx = format!("-Xmx{}M", memory_mb);
-    let mem_arg_xms = format!("-Xms{}M", memory_mb);
-
-    if cfg!(windows) {
-        if run_bat.is_file() {
-            Ok(app_handle
-                .shell()
-                .command("cmd")
-                .args(["/c", "run.bat", "nogui"])
-                .current_dir(server_dir))
-        } else {
-            Ok(app_handle
-                .shell()
-                .command(java_exe)
-                .args([
-                    &mem_arg_xmx,
-                    &mem_arg_xms,
-                    "-Djava.awt.headless=true",
-                    "-jar",
-                    &target_jar,
-                    "nogui",
-                ])
-                .current_dir(server_dir))
-        }
+    // Sin scripts todavía: se corre el instalador aquí para ver su salida en la consola.
+    let installer_pending = !run_bat.is_file()
+        && !run_sh.is_file()
+        && session.jar_file_name.ends_with("-installer.jar")
+        && server_dir.join(&session.jar_file_name).is_file();
+    let command = if installer_pending {
+        shell
+            .command(java_exe)
+            .args(["-jar", &session.jar_file_name, "--installServer"])
+    } else if cfg!(windows) && run_bat.is_file() {
+        shell.command("cmd").args(["/c", "run.bat", "nogui"])
+    } else if !cfg!(windows) && run_sh.is_file() {
+        #[cfg(unix)]
+        make_executable(&run_sh);
+        shell.command("sh").args(["run.sh", "nogui"])
     } else {
-        if run_sh.is_file() {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                if let Ok(meta) = std::fs::metadata(&run_sh) {
-                    let mut perms = meta.permissions();
-                    perms.set_mode(0o755);
-                    let _ = std::fs::set_permissions(&run_sh, perms);
-                }
-            }
-            Ok(app_handle
-                .shell()
-                .command("sh")
-                .args(["run.sh", "nogui"])
-                .current_dir(server_dir))
+        let target_jar = session.jar_file_name.replace("-installer.jar", ".jar");
+        shell.command(java_exe).args([
+            format!("-Xmx{memory_mb}M"),
+            format!("-Xms{memory_mb}M"),
+            "-Djava.awt.headless=true".to_string(),
+            "-jar".to_string(),
+            target_jar,
+            "nogui".to_string(),
+        ])
+    };
+    Ok(command.current_dir(server_dir))
+}
+
+/// Comando que arranca el servidor: el flujo propio de Forge/NeoForge o el script
+/// `start.sh`/`start.bat` que se regenera en cada arranque.
+fn build_server_command(
+    app_handle: &tauri::AppHandle,
+    session: &ServerSession,
+    server_dir: &Path,
+) -> Result<tauri_plugin_shell::process::Command, ErrorApp> {
+    let command = if crate::commands::server_files::is_forge_server(session, server_dir) {
+        setup_and_spawn_forge_server(app_handle, server_dir, session)?
+    } else {
+        crate::commands::server_files::write_start_script(session)?;
+        let shell = app_handle.shell();
+        if cfg!(windows) {
+            shell.command("cmd").args(["/c", START_SCRIPT_NAME])
         } else {
-            Ok(app_handle
-                .shell()
-                .command(java_exe)
-                .args([
-                    &mem_arg_xmx,
-                    &mem_arg_xms,
-                    "-Djava.awt.headless=true",
-                    "-jar",
-                    &target_jar,
-                    "nogui",
-                ])
-                .current_dir(server_dir))
+            shell.command("sh").arg(START_SCRIPT_NAME)
         }
-    }
+        .current_dir(server_dir)
+    };
+    Ok(command.envs(java_env_vars(&session.java_path, std::env::var_os("PATH"))))
 }
 
 pub fn spawn_server_process(
@@ -563,47 +564,20 @@ pub fn spawn_server_process(
     session: ServerSession,
 ) -> Result<(), ErrorApp> {
     validate_existing_session(&session)?;
-
     let server_dir = PathBuf::from(&session.server_dir);
 
-    // Validar conflicto de puertos
     let (ip, port) = get_server_ip_and_port(&server_dir);
     if is_port_in_use(&ip, port) {
         return Err(ErrorApp::new("error.port_in_use").con("puerto", port));
     }
 
-    let is_forge_or_neoforge =
-        crate::commands::server_files::is_forge_server(&session, &server_dir);
-
-    let command = if is_forge_or_neoforge {
-        setup_and_spawn_forge_server(app_handle, &server_dir, &session)?
-    } else {
-        crate::commands::server_files::write_start_script(&session)?;
-        if cfg!(windows) {
-            app_handle
-                .shell()
-                .command("cmd")
-                .args(["/c", START_SCRIPT_NAME])
-                .current_dir(&server_dir)
-        } else {
-            app_handle
-                .shell()
-                .command("sh")
-                .arg(START_SCRIPT_NAME)
-                .current_dir(&server_dir)
-        }
-    };
-    let command = command.envs(java_env_vars(&session.java_path, std::env::var_os("PATH")));
+    let command = build_server_command(app_handle, &session, &server_dir)?;
 
     {
-        let mut runtime_guard = runtime
-            .lock()
-            .map_err(|_| ErrorApp::new("error.state_access"))?;
-        runtime_guard.status = ServerStatus::Starting;
-        runtime_guard.eula_pending = false;
+        let mut runtime_guard = lock_runtime(runtime)?;
+        runtime_guard.set_status(ServerStatus::Starting);
         runtime_guard.active_session = Some(session.clone());
     }
-
     emit_runtime_status(app_handle, ServerStatus::Starting);
     emit_runtime_log_i18n(
         app_handle,
@@ -613,195 +587,185 @@ pub fn spawn_server_process(
         Some(serde_json::json!({ "name": &session.server_name })),
     );
 
-    match command.spawn() {
-        Ok((mut rx, child)) => {
-            {
-                let mut runtime_guard = runtime
-                    .lock()
-                    .map_err(|_| ErrorApp::new("error.state_access"))?;
-                runtime_guard.child = Some(child);
-                runtime_guard.stats_pid = None;
-                runtime_guard.status = ServerStatus::Starting;
-                runtime_guard.eula_pending = false;
+    let (rx, child) = match command.spawn() {
+        Ok(spawned) => spawned,
+        Err(error) => return Err(handle_spawn_failure(app_handle, runtime, error)),
+    };
+
+    {
+        let mut runtime_guard = lock_runtime(runtime)?;
+        runtime_guard.child = Some(child);
+        runtime_guard.stats_pid = None;
+        runtime_guard.set_status(ServerStatus::Starting);
+    }
+    emit_runtime_log_i18n(
+        app_handle,
+        LogKind::System,
+        format!("Servidor ejecutado dentro de `{}`.", session.server_dir),
+        "terminal.server_spawned",
+        Some(serde_json::json!({ "dir": &session.server_dir })),
+    );
+
+    tauri::async_runtime::spawn(supervise_server_output(
+        app_handle.clone(),
+        runtime.clone(),
+        server_dir,
+        rx,
+    ));
+    Ok(())
+}
+
+fn lock_runtime(
+    runtime: &Arc<Mutex<ServerRuntime>>,
+) -> Result<std::sync::MutexGuard<'_, ServerRuntime>, ErrorApp> {
+    runtime
+        .lock()
+        .map_err(|_| ErrorApp::new("error.state_access"))
+}
+
+/// Deja el estado en `Offline`, avisa en la terminal y devuelve el error para el frontend.
+fn handle_spawn_failure(
+    app_handle: &tauri::AppHandle,
+    runtime: &Arc<Mutex<ServerRuntime>>,
+    error: tauri_plugin_shell::Error,
+) -> ErrorApp {
+    if let Ok(mut runtime_guard) = runtime.lock() {
+        runtime_guard.child = None;
+        runtime_guard.set_status(ServerStatus::Offline);
+    }
+    emit_runtime_status(app_handle, ServerStatus::Offline);
+    emit_runtime_log_i18n(
+        app_handle,
+        LogKind::Stderr,
+        format!("No se pudo iniciar el servidor: {error}"),
+        "terminal.server_start_failed",
+        Some(serde_json::json!({ "error": error.to_string() })),
+    );
+    ErrorApp::new("error.server_start").con("detalle", error)
+}
+
+/// Lee la salida del proceso hasta que termina y mantiene el estado al día.
+async fn supervise_server_output(
+    app_handle: tauri::AppHandle,
+    runtime: Arc<Mutex<ServerRuntime>>,
+    server_dir: PathBuf,
+    mut rx: tauri::async_runtime::Receiver<CommandEvent>,
+) {
+    let mut terminated = false;
+    while let Some(event) = rx.recv().await {
+        match event {
+            CommandEvent::Stdout(bytes) => {
+                let text = String::from_utf8_lossy(&bytes).to_string();
+                handle_server_output(&app_handle, &runtime, &text);
+                track_stdout_events(&app_handle, &runtime, &text);
+                emit_runtime_log(&app_handle, LogKind::Stdout, text);
             }
-
-            emit_runtime_log_i18n(
-                app_handle,
-                LogKind::System,
-                format!("Servidor ejecutado dentro de `{}`.", session.server_dir),
-                "terminal.server_spawned",
-                Some(serde_json::json!({ "dir": &session.server_dir })),
-            );
-
-            let app_handle_for_task = app_handle.clone();
-            let runtime_for_task = runtime.clone();
-            let session_for_task = session.clone();
-
-            tauri::async_runtime::spawn(async move {
-                let mut terminated = false;
-
-                while let Some(event) = rx.recv().await {
-                    match event {
-                        CommandEvent::Stdout(bytes) => {
-                            let text = String::from_utf8_lossy(&bytes).to_string();
-                            let _ = mark_server_as_running_if_ready(
-                                &app_handle_for_task,
-                                &runtime_for_task,
-                                &text,
-                            );
-
-                            if let Some((i18n_key, fallback)) =
-                                crate::core::diagnostics::diagnose_java_log(&text)
-                            {
-                                emit_runtime_log_i18n(
-                                    &app_handle_for_task,
-                                    LogKind::System,
-                                    fallback,
-                                    i18n_key,
-                                    None,
-                                );
-                            }
-
-                            if text.contains("Saved the game") {
-                                if let Ok(mut rg) = runtime_for_task.lock() {
-                                    rg.saves_completed += 1;
-                                }
-                            }
-
-                            if text.contains("agreement to Minecraft's EULA")
-                                || text.contains("EULA:")
-                            {
-                                if let Ok(mut rg) = runtime_for_task.lock() {
-                                    rg.status = ServerStatus::WaitingEula;
-                                    rg.eula_pending = true;
-                                }
-                                emit_runtime_status(
-                                    &app_handle_for_task,
-                                    ServerStatus::WaitingEula,
-                                );
-                                emit_runtime_log_i18n(
-                                    &app_handle_for_task,
-                                    LogKind::System,
-                                    "El servidor requiere aceptar el EULA (Interactivo detectado).",
-                                    "terminal.eula_required",
-                                    None,
-                                );
-                            }
-
-                            emit_runtime_log(&app_handle_for_task, LogKind::Stdout, text);
-                        }
-                        CommandEvent::Stderr(bytes) => {
-                            let text = String::from_utf8_lossy(&bytes).to_string();
-                            let _ = mark_server_as_running_if_ready(
-                                &app_handle_for_task,
-                                &runtime_for_task,
-                                &text,
-                            );
-
-                            if let Some((i18n_key, fallback)) =
-                                crate::core::diagnostics::diagnose_java_log(&text)
-                            {
-                                emit_runtime_log_i18n(
-                                    &app_handle_for_task,
-                                    LogKind::System,
-                                    fallback,
-                                    i18n_key,
-                                    None,
-                                );
-                            }
-
-                            emit_runtime_log(&app_handle_for_task, LogKind::Stderr, text);
-                        }
-                        CommandEvent::Terminated(payload) => {
-                            terminated = true;
-
-                            if let Ok(mut runtime_guard) = runtime_for_task.lock() {
-                                runtime_guard.child = None;
-                            }
-
-                            let session_dir = PathBuf::from(&session_for_task.server_dir);
-                            let was_waiting_eula = if let Ok(rg) = runtime_for_task.lock() {
-                                rg.status == ServerStatus::WaitingEula && rg.eula_pending
-                            } else {
-                                false
-                            };
-
-                            if eula_needs_acceptance(&session_dir) || was_waiting_eula {
-                                if let Ok(mut runtime_guard) = runtime_for_task.lock() {
-                                    runtime_guard.status = ServerStatus::WaitingEula;
-                                    runtime_guard.eula_pending = true;
-                                }
-
-                                emit_runtime_status(
-                                    &app_handle_for_task,
-                                    ServerStatus::WaitingEula,
-                                );
-                                emit_runtime_log_i18n(
-                                    &app_handle_for_task,
-                                    LogKind::System,
-                                    "Falta aceptar el EULA para continuar.",
-                                    "terminal.eula_missing",
-                                    None,
-                                );
-                            } else {
-                                if let Ok(mut runtime_guard) = runtime_for_task.lock() {
-                                    runtime_guard.status = ServerStatus::Offline;
-                                    runtime_guard.eula_pending = false;
-                                }
-
-                                emit_runtime_status(&app_handle_for_task, ServerStatus::Offline);
-                                emit_runtime_log_i18n(
-                                    &app_handle_for_task,
-                                    LogKind::System,
-                                    format!(
-                                        "El proceso del servidor terminó. Código de salida: {:?}",
-                                        payload.code
-                                    ),
-                                    "terminal.process_terminated",
-                                    Some(
-                                        serde_json::json!({ "code": format!("{:?}", payload.code) }),
-                                    ),
-                                );
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-
-                if !terminated {
-                    if let Ok(mut runtime_guard) = runtime_for_task.lock() {
-                        runtime_guard.child = None;
-                        if runtime_guard.status != ServerStatus::WaitingEula {
-                            runtime_guard.status = ServerStatus::Offline;
-                            runtime_guard.eula_pending = false;
-                        }
-                    }
-
-                    emit_runtime_status(&app_handle_for_task, ServerStatus::Offline);
-                }
-            });
-
-            Ok(())
+            CommandEvent::Stderr(bytes) => {
+                let text = String::from_utf8_lossy(&bytes).to_string();
+                handle_server_output(&app_handle, &runtime, &text);
+                emit_runtime_log(&app_handle, LogKind::Stderr, text);
+            }
+            CommandEvent::Terminated(payload) => {
+                terminated = true;
+                handle_process_terminated(&app_handle, &runtime, &server_dir, payload.code);
+            }
+            _ => {}
         }
-        Err(error) => {
-            let mut runtime_guard = runtime
-                .lock()
-                .map_err(|_| ErrorApp::new("error.state_access"))?;
+    }
+
+    // El canal se cerró sin aviso de fin: el proceso ya no existe.
+    if !terminated {
+        if let Ok(mut runtime_guard) = runtime.lock() {
             runtime_guard.child = None;
-            runtime_guard.status = ServerStatus::Offline;
-            runtime_guard.eula_pending = false;
-
-            emit_runtime_status(app_handle, ServerStatus::Offline);
-            emit_runtime_log_i18n(
-                app_handle,
-                LogKind::Stderr,
-                format!("No se pudo iniciar el servidor: {error}"),
-                "terminal.server_start_failed",
-                Some(serde_json::json!({ "error": error.to_string() })),
-            );
-
-            Err(ErrorApp::new("error.server_start").con("detalle", error))
+            if runtime_guard.status != ServerStatus::WaitingEula {
+                runtime_guard.set_status(ServerStatus::Offline);
+            }
         }
+        emit_runtime_status(&app_handle, ServerStatus::Offline);
+    }
+}
+
+/// Común a stdout y stderr: detectar que el servidor ya acepta comandos y diagnosticar
+/// errores típicos de la JVM.
+fn handle_server_output(
+    app_handle: &tauri::AppHandle,
+    runtime: &Arc<Mutex<ServerRuntime>>,
+    text: &str,
+) {
+    let _ = mark_server_as_running_if_ready(app_handle, runtime, text);
+    if let Some((i18n_key, fallback)) = crate::core::diagnostics::diagnose_java_log(text) {
+        emit_runtime_log_i18n(app_handle, LogKind::System, fallback, i18n_key, None);
+    }
+}
+
+/// Solo stdout: guardados completados (para backups consistentes) y petición de EULA.
+fn track_stdout_events(
+    app_handle: &tauri::AppHandle,
+    runtime: &Arc<Mutex<ServerRuntime>>,
+    text: &str,
+) {
+    if text.contains("Saved the game") {
+        if let Ok(mut runtime_guard) = runtime.lock() {
+            runtime_guard.saves_completed += 1;
+        }
+    }
+
+    if text.contains("agreement to Minecraft's EULA") || text.contains("EULA:") {
+        if let Ok(mut runtime_guard) = runtime.lock() {
+            runtime_guard.set_status(ServerStatus::WaitingEula);
+        }
+        emit_runtime_status(app_handle, ServerStatus::WaitingEula);
+        emit_runtime_log_i18n(
+            app_handle,
+            LogKind::System,
+            "El servidor requiere aceptar el EULA (Interactivo detectado).",
+            "terminal.eula_required",
+            None,
+        );
+    }
+}
+
+/// El proceso terminó: queda esperando el EULA si eso lo detuvo, u `Offline` si no.
+fn handle_process_terminated(
+    app_handle: &tauri::AppHandle,
+    runtime: &Arc<Mutex<ServerRuntime>>,
+    server_dir: &Path,
+    exit_code: Option<i32>,
+) {
+    let was_waiting_eula = match runtime.lock() {
+        Ok(mut runtime_guard) => {
+            runtime_guard.child = None;
+            runtime_guard.status == ServerStatus::WaitingEula && runtime_guard.eula_pending
+        }
+        Err(_) => false,
+    };
+
+    let next_status = if eula_needs_acceptance(server_dir) || was_waiting_eula {
+        ServerStatus::WaitingEula
+    } else {
+        ServerStatus::Offline
+    };
+    if let Ok(mut runtime_guard) = runtime.lock() {
+        runtime_guard.set_status(next_status);
+    }
+    emit_runtime_status(app_handle, next_status);
+
+    if next_status == ServerStatus::WaitingEula {
+        emit_runtime_log_i18n(
+            app_handle,
+            LogKind::System,
+            "Falta aceptar el EULA para continuar.",
+            "terminal.eula_missing",
+            None,
+        );
+    } else {
+        emit_runtime_log_i18n(
+            app_handle,
+            LogKind::System,
+            format!("El proceso del servidor terminó. Código de salida: {exit_code:?}"),
+            "terminal.process_terminated",
+            Some(serde_json::json!({ "code": format!("{exit_code:?}") })),
+        );
     }
 }
 
@@ -979,5 +943,31 @@ mod tests {
 
         fs::remove_dir_all(java_home).unwrap();
         fs::remove_dir_all(link_dir).unwrap();
+    }
+
+    #[test]
+    fn set_status_solo_deja_el_eula_pendiente_al_esperarlo() {
+        let mut runtime = ServerRuntime::default();
+        runtime.set_status(ServerStatus::WaitingEula);
+        assert!(runtime.eula_pending);
+        runtime.set_status(ServerStatus::Starting);
+        assert!(!runtime.eula_pending);
+        assert_eq!(runtime.status, ServerStatus::Starting);
+    }
+
+    #[test]
+    fn write_forge_memory_args_sustituye_la_ram() {
+        let dir = temp_test_dir("forge-args");
+        fs::create_dir_all(&dir).unwrap();
+        let args = dir.join("user_jvm_args.txt");
+        fs::write(&args, "# comentario\n-Xmx1G\n  -Xms1G\n-XX:+UseG1GC").unwrap();
+
+        write_forge_memory_args(&dir, 4096);
+
+        assert_eq!(
+            fs::read_to_string(&args).unwrap(),
+            "# comentario\n-XX:+UseG1GC\n-Xmx4096M\n-Xms4096M"
+        );
+        fs::remove_dir_all(dir).unwrap();
     }
 }
