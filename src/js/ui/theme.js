@@ -1,7 +1,5 @@
-// ==========================================================================
-// GESTOR DE TEMAS Y PERSONALIZACIÓN DE INTERFAZ (Minecraft Server GUI)
-// Módulo independiente y desacoplado para alta personalización visual.
-// ==========================================================================
+// Temas y personalización visual: aplica tema, acento, fuente, escala, cristal y bordes, y
+// los guarda en localStorage.
 
 const STORAGE_THEME_KEY = "mc_gui_theme";
 const STORAGE_ACCENT_KEY = "mc_gui_custom_accent";

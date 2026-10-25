@@ -1,3 +1,5 @@
+//! Constantes compartidas por el backend: nombres de eventos, de archivos y valores por defecto.
+
 pub const SERVER_STATUS_EVENT: &str = "server-status";
 pub const SERVER_LOG_EVENT: &str = "server-log";
 pub const APP_CONFIG_FILE_NAME: &str = "app-state.json";

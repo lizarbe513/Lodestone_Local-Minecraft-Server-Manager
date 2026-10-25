@@ -1,3 +1,5 @@
+// Textos en español. Cada clave debe existir también en `en.js`.
+
 export const es = {
   // Common
   "common.save": "Guardar",

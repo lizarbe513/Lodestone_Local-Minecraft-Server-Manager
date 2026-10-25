@@ -1,3 +1,6 @@
+// Conexiones globales: escucha `server-status` y `server-log` del backend y llama a las
+// funciones `init…Events` de cada pantalla.
+
 import { listen } from "./api.js";
 import { appState } from "./state.js";
 import { setStatus, updateControls } from "../ui/ui.js";

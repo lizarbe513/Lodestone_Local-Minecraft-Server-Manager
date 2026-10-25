@@ -1,3 +1,6 @@
+// Estado global del frontend (`appState`, `globals`, jugadores conectados) y tablas fijas
+// como los grupos de `server.properties`.
+
 export const statusLabels = {
   offline: "Apagado",
   starting: "Iniciando",

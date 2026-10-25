@@ -1,3 +1,8 @@
+// Copias de seguridad y tareas programadas del servidor activo.
+//
+// Las tareas viven en `scheduler.json` de cada servidor y se ejecutan con un temporizador de
+// un minuto; las de "al iniciar" esperan al evento `running`.
+
 import { invoke } from "../core/api.js";
 import { els } from "../core/dom.js";
 import { showFeedback, requestConfirm, escapeHtml } from "../utils/utils.js";

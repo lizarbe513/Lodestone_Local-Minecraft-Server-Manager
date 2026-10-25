@@ -1,3 +1,8 @@
+//! Busca instalaciones de Java (JAVA_HOME, PATH y carpetas típicas de Linux, macOS y Windows),
+//! lee su versión del archivo `release` y valida la ruta elegida.
+//!
+//! La lista va a los selectores de Java del frontend; la ruta elegida se guarda en la sesión.
+
 use crate::core::errores::ErrorApp;
 use crate::core::models::{JavaOption, ServerSession};
 use std::{

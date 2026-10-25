@@ -1,3 +1,5 @@
+// Idiomas disponibles y sus tablas de textos.
+
 import { en } from './en.js';
 import { es } from './es.js';
 

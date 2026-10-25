@@ -1,3 +1,6 @@
+// Pantalla de crear servidor: carga las versiones de cada motor y conecta el formulario
+// (motor, versión, Java, RAM, carpeta, jar propio o modpack).
+
 import { els } from "../core/dom.js";
 import { appState, globals } from "../core/state.js";
 import { fetchForgeVersions, fetchNeoForgeVersions } from "../core/api.js";

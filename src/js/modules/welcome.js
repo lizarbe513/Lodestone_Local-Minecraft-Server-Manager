@@ -1,3 +1,6 @@
+// Guía de bienvenida de la primera ejecución: idioma, tema, detección de Java y primeros
+// pasos.
+
 import { els } from "../core/dom.js";
 import { appState } from "../core/state.js";
 import { invoke } from "../core/api.js";

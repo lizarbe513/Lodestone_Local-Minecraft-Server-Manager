@@ -1,3 +1,6 @@
+// Pantalla de extensiones: mods/plugins/datapacks instalados y búsqueda e instalación desde
+// Modrinth y CurseForge, con dependencias y filtrado por motor y versión de Minecraft.
+
 import { invoke, open } from "../core/api.js";
 import { els } from "../core/dom.js";
 import { showFeedback, requestConfirm, openImageLightbox, escapeHtml, sanitizeHtml } from "../utils/utils.js";

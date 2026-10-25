@@ -1,3 +1,6 @@
+// Listas de jugadores del servidor activo: operadores, whitelist y baneos (de jugador e IP),
+// leídas y guardadas como JSON en la carpeta del servidor.
+
 import { invoke } from "../core/api.js";
 import { els } from "../core/dom.js";
 import { showFeedback, escapeHtml } from "../utils/utils.js";

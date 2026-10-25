@@ -1,3 +1,9 @@
+//! Sesiones de servidor: crear un servidor nuevo, abrir una carpeta existente (deduciendo jar,
+//! RAM y Java si no fue creada aquí), cambiar su configuración y la lista de servidores guardados.
+//!
+//! Persiste la config de la app (`app-state.json`) y un `.minecraft-server-gui-session.json` por
+//! servidor. El estado en memoria vive en `core::runtime`.
+
 use crate::core::errores::ErrorApp;
 use crate::{
     commands::java::{default_java_path, validate_java_path},

@@ -1,3 +1,6 @@
+// Referencias a los elementos del DOM (`els`), cacheadas una vez por `initDom()` después de
+// cargar las vistas. El resto del frontend lee los elementos de aquí.
+
 export const els = {};
 
 export function initDom() {

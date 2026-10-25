@@ -1,3 +1,8 @@
+//! Envía al frontend los eventos `server-status` y `server-log`.
+//!
+//! Los logs pueden llevar `i18n_key`/`i18n_params` para que el frontend (`core/events.js`) los
+//! muestre en el idioma activo.
+
 use crate::core::errores::ErrorApp;
 use crate::{
     core::constants::{SERVER_LOG_EVENT, SERVER_STATUS_EVENT},

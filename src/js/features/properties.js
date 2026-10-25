@@ -1,3 +1,6 @@
+// Editor de `server.properties`: lo parsea, dibuja un campo por propiedad agrupado por tema
+// y vuelve a construir el archivo para guardarlo.
+
 import { globals, PROPERTY_GROUPS, EXCLUDED_PROPERTIES } from "../core/state.js";
 import { els } from "../core/dom.js";
 import { t } from "../i18n/i18n.js";

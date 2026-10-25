@@ -1,3 +1,9 @@
+//! Copias de seguridad completas del servidor: crear, listar, restaurar y borrar zips en
+//! `<servidor>/backups`.
+//!
+//! Recibe órdenes del frontend (`features/backups.js`) y trabaja siempre sobre la sesión activa.
+//! Restaurar exige el servidor detenido (`ensure_server_is_idle`).
+
 use crate::commands::server_files::validate_plain_name;
 use crate::core::errores::ErrorApp;
 use std::{fs, path::Path};

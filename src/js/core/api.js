@@ -1,3 +1,7 @@
+// Puente con el exterior: `invoke` (comandos Rust, con errores ya traducidos), diálogos y
+// eventos de Tauri, y las APIs públicas de descarga de servidores (Paper, Mojang, Purpur,
+// Fabric, Forge, NeoForge).
+
 import { globals } from "./state.js";
 import { t } from "../i18n/i18n.js";
 

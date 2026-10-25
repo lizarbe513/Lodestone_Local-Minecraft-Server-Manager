@@ -1,3 +1,6 @@
+//! Tipos que viajan entre backend y frontend (serializados con serde): sesión, config de la
+//! app, snapshot del estado, estado del servidor, payloads de eventos y extensiones.
+
 use crate::core::constants::DEFAULT_MEMORY_GB;
 use serde::{Deserialize, Serialize};
 

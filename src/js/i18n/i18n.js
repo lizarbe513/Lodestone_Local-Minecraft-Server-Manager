@@ -1,3 +1,6 @@
+// Traducciones: `t(clave, datos)`, idioma activo (guardado en localStorage), `translateDOM`
+// para los atributos `data-i18n*` y avisos de cambio de idioma.
+
 import { AVAILABLE_LANGUAGES } from './locales/index.js';
 
 export const DEFAULT_LANGUAGE = 'en';

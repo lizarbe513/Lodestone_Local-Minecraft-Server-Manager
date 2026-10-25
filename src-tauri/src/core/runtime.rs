@@ -1,3 +1,8 @@
+//! Estado del servidor en ejecución (`AppState` → `ServerRuntime` tras un `Mutex`).
+//!
+//! Arranca el proceso Java, lee su stdout/stderr (EULA, «Done», jugadores, diagnósticos), lo
+//! detiene y calcula sus estadísticas. Los comandos de `commands/` leen y cambian este estado.
+
 use crate::core::errores::ErrorApp;
 use crate::{
     commands::java::collect_java_versions,

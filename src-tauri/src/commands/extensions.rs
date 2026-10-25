@@ -1,3 +1,9 @@
+//! Mods, plugins y datapacks del servidor activo: listar, activar/desactivar, borrar, instalar
+//! desde una URL e importar archivos locales.
+//!
+//! También detecta el motor (Paper, Fabric, Forge…) y la versión de Minecraft leyendo los jars,
+//! datos que usa `features/extensions.js` para filtrar descargas compatibles.
+
 use crate::commands::server_files::validate_plain_name;
 use crate::core::errores::ErrorApp;
 use crate::core::models::ExtensionInfo;

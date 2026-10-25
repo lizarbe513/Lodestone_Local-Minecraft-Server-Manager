@@ -1,3 +1,6 @@
+// Arranque del frontend: carga los fragmentos de `views/` en `#app-container`, aplica idioma
+// y tema, cachea el DOM (`initDom`) y conecta eventos (`setupEvents`).
+
 import { initDom } from "./core/dom.js";
 import { initMetrics } from "./features/metrics.js";
 import { setupEvents, registerTauriEvents } from "./core/events.js";

@@ -1,3 +1,6 @@
+// Gráfica de CPU y RAM del servidor, dibujada en un canvas con las estadísticas que pide
+// `ui.js` cada pocos segundos.
+
 import { els } from "../core/dom.js";
 import { appState } from "../core/state.js";
 

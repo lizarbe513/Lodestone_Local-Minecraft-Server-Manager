@@ -1,3 +1,8 @@
+//! Modpacks de Modrinth (`.mrpack`): lee el índice, descarga cada archivo validando ruta,
+//! dominio y hash, y extrae los `overrides`.
+//!
+//! Lo usa el asistente de modpacks (`modules/modpacks.js`) al crear un servidor.
+
 use crate::core::errores::ErrorApp;
 use sha1::Sha1;
 use sha2::{Digest, Sha512};

@@ -1,3 +1,6 @@
+// Asistente de modpacks al crear un servidor: búsqueda en Modrinth/CurseForge, selección de
+// versión y uso de un `.mrpack` o `.zip` local.
+
 import { els } from "../core/dom.js";
 import { appState } from "../core/state.js";
 import { invoke, open } from "../core/api.js";

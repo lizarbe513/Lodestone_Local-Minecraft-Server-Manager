@@ -1,3 +1,6 @@
+// Piezas de interfaz compartidas: avisos, terminal de logs, diálogos de confirmación y de
+// texto, overlay de carga, visor de imágenes y escape de HTML.
+
 import { els } from "../core/dom.js";
 import { globals } from "../core/state.js";
 import { t } from "../i18n/i18n.js";

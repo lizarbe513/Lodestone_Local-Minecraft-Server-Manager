@@ -1,3 +1,6 @@
+// Pantalla de control del servidor: conecta los botones y formularios de todas sus pestañas
+// (consola, configuración, propiedades, jugadores, mundos, extensiones, backups y tareas).
+
 import { els } from "../core/dom.js";
 import { appState, globals } from "../core/state.js";
 import { invoke, open, fetchForgeVersions, fetchNeoForgeVersions } from "../core/api.js";

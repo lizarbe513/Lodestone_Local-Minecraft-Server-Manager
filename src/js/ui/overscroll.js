@@ -1,5 +1,5 @@
-// Efecto de resplandor / difuminado al hacer sobre-scroll (Overscroll Edge Glow)
-// Sincronizado automáticamente con el color de acentuación del tema o personalización.
+// Resplandor en los bordes al hacer scroll más allá del final, con el color de acento del
+// tema.
 
 const STORAGE_ENABLED_KEY = "mc_gui_overscroll_enabled";
 

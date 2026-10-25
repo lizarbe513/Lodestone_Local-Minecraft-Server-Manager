@@ -1,3 +1,6 @@
+//! Punto de entrada de la app Tauri: plugins, estado compartido (`AppState`), cierre ordenado
+//! al salir y registro de todos los comandos que el frontend puede invocar.
+
 pub mod commands;
 pub mod core;
 

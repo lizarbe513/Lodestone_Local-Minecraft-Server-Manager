@@ -1,3 +1,9 @@
+//! Archivos de la carpeta del servidor: scripts de arranque (`start.sh`/`start.bat`), EULA,
+//! `server.properties` y archivos de configuración sueltos.
+//!
+//! Aquí viven las validaciones de rutas que reutiliza el resto del backend
+//! (`validate_plain_name`, `sanitize_server_file_path`) contra path traversal.
+
 use crate::core::errores::ErrorApp;
 use crate::{core::constants::EULA_FILE_NAME, core::models::ServerSession};
 use std::{

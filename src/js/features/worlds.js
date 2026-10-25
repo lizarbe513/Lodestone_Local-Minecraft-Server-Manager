@@ -1,3 +1,6 @@
+// Pantalla de mundos: lista los del servidor activo y permite activarlos, renombrarlos,
+// respaldarlos y borrarlos.
+
 import { invoke } from "../core/api.js";
 import { els } from "../core/dom.js";
 import { showFeedback, requestConfirm, requestText, escapeHtml } from "../utils/utils.js";

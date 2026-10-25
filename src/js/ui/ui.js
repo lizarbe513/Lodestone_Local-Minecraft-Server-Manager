@@ -1,3 +1,7 @@
+// Pintado general de la interfaz: navegación entre pantallas, estado del servidor, sesión
+// activa, servidores guardados, jugadores y habilitado de controles. `applySnapshot` aplica
+// el estado que devuelve el backend.
+
 import { appState, statusLabels, connectedPlayers, globals } from "../core/state.js";
 import { els } from "../core/dom.js";
 import { showFeedback, clearLogs, requestConfirm, escapeHtml } from "../utils/utils.js";

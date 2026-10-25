@@ -1,3 +1,7 @@
+// Ciclo de vida del servidor desde la interfaz: crear (descargando el motor si hace falta),
+// abrir una carpeta existente, arrancar, detener, enviar comandos, guardar la configuración y
+// aceptar el EULA. También detecta entradas y salidas de jugadores en el log.
+
 import { invoke, open, getPaperDownloadUrl, getVanillaDownloadUrl, getPurpurDownloadUrl, getFabricDownloadUrl, getForgeDownloadUrl, getNeoForgeDownloadUrl } from "../core/api.js";
 import { els } from "../core/dom.js";
 import { appState, connectedPlayers } from "../core/state.js";

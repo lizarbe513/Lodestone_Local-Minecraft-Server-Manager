@@ -1,3 +1,5 @@
+// Textos en inglés. Cada clave debe existir también en `es.js`.
+
 export const en = {
   // Common
   "common.save": "Save",

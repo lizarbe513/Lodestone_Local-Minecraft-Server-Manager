@@ -1,5 +1,5 @@
-// Módulo de Audio para efectos de sonido
-// Usa el archivo proporcionado por el usuario (click.webm y fire.webm) y la Web Audio API con AudioBuffer para garantizar latencia cero
+// Efectos de sonido (clic, tecleo, hardcore) con Web Audio y buffers precargados para que
+// suenen sin retraso. Se desactiva solo si el WebView no tiene salida de audio.
 
 import { invoke } from "../core/api.js";
 

@@ -1,3 +1,8 @@
+//! Mundos del servidor activo: listar, elegir el activo (`level-name`), crear, renombrar,
+//! borrar, importar desde zip y respaldar.
+//!
+//! Las operaciones destructivas exigen el servidor detenido.
+
 use crate::commands::server_files::validate_plain_name;
 use crate::core::errores::ErrorApp;
 use std::{fs, path::Path};

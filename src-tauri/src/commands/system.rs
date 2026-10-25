@@ -1,3 +1,7 @@
+//! Comandos de sistema: enviar comandos a la consola, detener o forzar el cierre del servidor,
+//! estadísticas de CPU/RAM, abrir carpetas, descargar el jar del servidor, salir de la app y
+//! comprobar si el WebView puede reproducir audio.
+
 use crate::core::errores::ErrorApp;
 use crate::core::models::ServerStatsPayload;
 use crate::core::runtime::{current_session, send_console_command, stop_server, AppState};

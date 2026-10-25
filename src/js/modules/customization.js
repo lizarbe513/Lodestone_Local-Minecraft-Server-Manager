@@ -1,3 +1,6 @@
+// Pantalla de personalización: tema, color de acento, fuente, escala, efectos, volumen e
+// idioma.
+
 import { els } from "../core/dom.js";
 import { 
   AVAILABLE_THEMES, getCurrentTheme, setTheme, 
