@@ -171,6 +171,9 @@ Pulsa **`ABRIR`** y elige la carpeta. Lodestone detecta el `.jar`, la configurac
 - **Anti Zip-Slip:** la extracción de mundos `.zip`, modpacks `.mrpack` y respaldos valida cada ruta para impedir escribir fuera de la carpeta destino.
 - **Rutas saneadas:** se bloquean secuencias `..` al leer y editar archivos de configuración.
 - **Comprobación de puertos:** avisa de colisiones antes de arrancar el servidor.
+- **Modpacks verificados:** cada archivo de un `.mrpack` se descarga solo de dominios permitidos y se comprueba su hash.
+- **Borrado acotado:** solo se pueden mandar a la papelera carpetas de servidores creados o abiertos en Lodestone.
+- **Interfaz aislada:** política CSP estricta y todo dato externo se escapa antes de mostrarse.
 
 ---
 
@@ -197,6 +200,43 @@ flowchart LR
     BE --> MC["⛏️ Proceso del servidor<br/>Minecraft Java"]
     UI -. "descargas de motores" .-> API[("APIs: Paper · Purpur<br/>Fabric · Forge · NeoForge")]
 ```
+
+### Mapa del código
+
+| Carpeta / archivo | Qué hace |
+| :--- | :--- |
+| `src-tauri/src/lib.rs` | Arranca Tauri y registra todos los comandos que la interfaz puede llamar. |
+| `src-tauri/src/commands/` | Un archivo por tema: `sessions` (crear/abrir servidores), `server_files` (scripts, EULA, `server.properties`, validación de rutas), `system` (consola, parar, estadísticas), `worlds`, `extensions`, `backups`, `mrpack` (modpacks), `java`. |
+| `src-tauri/src/core/runtime.rs` | El servidor en marcha: arranca el proceso Java, lee su salida y guarda el estado. |
+| `src-tauri/src/core/errores.rs` | `ErrorApp`: errores con clave de traducción en vez de texto fijo. |
+| `src-tauri/src/core/` (resto) | Modelos compartidos, eventos hacia la interfaz, constantes y diagnóstico de errores de la JVM. |
+| `src/index.html`, `src/views/` | Esqueleto, diálogos compartidos y fragmentos HTML de cada pantalla (`views/configurations/` son las pestañas del control del servidor). |
+| `src/js/main.js` | Carga las vistas, aplica idioma y tema y conecta los eventos. |
+| `src/js/core/` | `api.js` (puente con Rust y APIs de descarga), `dom.js` (elementos), `state.js` (estado global), `events.js` (eventos del backend). |
+| `src/js/modules/` | Lógica de cada pantalla: bienvenida, crear servidor, modpacks, control del servidor, personalización. |
+| `src/js/features/` | Funciones del servidor: arrancar/parar, mundos, jugadores, propiedades, extensiones, backups y tareas, métricas. |
+| `src/js/ui/` | Pintado general, tema, sonido y efectos. |
+| `src/js/i18n/` | `t()` y los textos en español e inglés. |
+| `src/css/` | Estilos por capa: variables, tipografía, layout, botones, formularios, componentes, páginas y temas. |
+
+### Flujo de datos
+
+1. Un botón llama a `invoke("comando", datos)` (`src/js/core/api.js`).
+2. Rust ejecuta el comando en `src-tauri/src/commands/` y devuelve el resultado o un `ErrorApp`, que `api.js` traduce al idioma activo.
+3. Mientras el servidor corre, `core/runtime.rs` emite `server-status` y `server-log`; `src/js/core/events.js` los recibe y actualiza la pantalla.
+4. Los comandos que cambian el estado devuelven un *snapshot* que `applySnapshot` (`src/js/ui/ui.js`) pinta.
+
+<details>
+<summary><b>Cómo cambiar…</b></summary>
+
+- **Un texto de la interfaz:** búscalo en `src/js/i18n/locales/es.js` y cámbialo también en `en.js`. En HTML se enlaza con `data-i18n="clave"`; en JS, con `t("clave")`.
+- **Añadir un comando de Rust:** escribe la función `#[tauri::command]` en el archivo de `commands/` que toque, regístrala en `generate_handler!` (`lib.rs`) y llámala desde JS con `invoke("nombre")`. Si puede fallar, devuelve `Result<_, ErrorApp>` y añade la clave `error.…` en los dos locales.
+- **Añadir una pantalla:** crea su HTML en `src/views/`, añádela a la lista de `loadViews` en `main.js`, sus elementos en `core/dom.js` y sus eventos en un `init…Events` de `modules/`.
+- **Soportar un motor nuevo:** su URL de descarga va en `core/api.js` (`get…DownloadUrl`) y su caso en `resolveEngineDownload` (`features/server.js`); la detección desde el jar, en `detect_server_engine` (`commands/extensions.rs`).
+- **Un nuevo error de arranque de Java:** añade el patrón en `core/diagnostics.rs` y su texto `terminal.diag_…` en los locales.
+- **Dónde busca Java:** `java_install_roots` en `commands/java.rs`.
+
+</details>
 
 ---
 
