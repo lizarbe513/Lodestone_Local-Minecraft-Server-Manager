@@ -14,8 +14,58 @@ import { loadWorlds, initWorldsPage } from "../features/worlds.js";
 import { loadInstalledExtensions, searchModrinth, initExtensionsPage, setActiveCategory, setActiveSubTab, activeSubTab, syncCategoryButtons, importLocalExtensions } from "../features/extensions.js";
 import { loadBackupsList, loadTasksList, createFullBackup, addNewTask, startScheduler, setActiveAdminTab } from "../features/backups.js";
 
+
 export function initServerControlEvents() {
-  initWorldsPage();
+  initConfirmDialogEvents();
+  initHomeEvents();
+  initControlPanelEvents();
+  initServerConfigEvents();
+  initJarSourceEvents();
+  initConsoleEvents();
+  initPropertiesEvents();
+  initPlayersEvents();
+  initWorldsEvents();
+  initExtensionsNavigationEvents();
+  initExtensionsTabEvents();
+  initExtensionsSearchEvents();
+  initBackupsEvents();
+
+  // Formulario de crear servidor: revalida el botón "Crear" al cambiar los campos.
+  if (els.serverName) els.serverName.addEventListener("input", updateControls);
+  if (els.javaVersion) els.javaVersion.addEventListener("change", updateControls);
+  if (els.memoryGb) els.memoryGb.addEventListener("input", updateControls);
+
+  startScheduler();
+}
+
+/** Marca `activeButton` como pestaña activa dentro de su grupo `buttons`. */
+function markActiveButton(buttons, activeButton) {
+  buttons.forEach((btn) => {
+    if (!btn) return;
+    const isActive = btn === activeButton;
+    btn.classList.toggle("active", isActive);
+    btn.classList.toggle("secondary", !isActive);
+  });
+}
+
+function selectCategoryTab(activeButton) {
+  markActiveButton([els.tabCategoryPlugins, els.tabCategoryMods, els.tabCategoryDatapacks], activeButton);
+}
+
+function selectAdminTab(activeButton) {
+  markActiveButton([els.tabBackupsList, els.tabTasksList], activeButton);
+}
+
+function refreshExtensionsList() {
+  if (activeSubTab === "installed") {
+    loadInstalledExtensions();
+  } else {
+    searchModrinth(els.inputSearchExtension.value);
+  }
+}
+
+// Diálogo de confirmación compartido (requestConfirm).
+function initConfirmDialogEvents() {
   if (els.confirmDialog) {
     els.confirmDialog.addEventListener("close", () => {
       globals.pendingConfirmAction = null;
@@ -50,139 +100,10 @@ export function initServerControlEvents() {
       }
     });
   }
+}
 
-  if (els.btnOpenPlayers) {
-    els.btnOpenPlayers.addEventListener("click", () => {
-      navigateTo("players");
-      showFeedback(t("ctrl.players_opened"), "info");
-      loadAllPlayerLists();
-    });
-  }
-
-  if (els.btnPlayersBack) {
-    els.btnPlayersBack.addEventListener("click", () => {
-      navigateTo("control");
-      showFeedback(t("ctrl.control_opened"), "info");
-    });
-  }
-
-  if (els.tabViewOnlinePlayers) {
-    els.tabViewOnlinePlayers.addEventListener("click", () => {
-      els.tabViewOnlinePlayers.classList.add("active");
-      els.tabViewOnlinePlayers.classList.remove("secondary");
-      els.tabViewAccessManagement.classList.remove("active");
-      els.tabViewAccessManagement.classList.add("secondary");
-      
-      els.sectionOnlinePlayers.hidden = false;
-      els.sectionAccessManagement.hidden = true;
-    });
-  }
-
-  if (els.tabViewAccessManagement) {
-    els.tabViewAccessManagement.addEventListener("click", () => {
-      els.tabViewAccessManagement.classList.add("active");
-      els.tabViewAccessManagement.classList.remove("secondary");
-      els.tabViewOnlinePlayers.classList.remove("active");
-      els.tabViewOnlinePlayers.classList.add("secondary");
-      
-      els.sectionAccessManagement.hidden = false;
-      els.sectionOnlinePlayers.hidden = true;
-      loadAllPlayerLists();
-    });
-  }
-
-  if (els.btnOpenWorlds) {
-    els.btnOpenWorlds.addEventListener("click", () => {
-      navigateTo("worlds");
-      showFeedback(t("ctrl.worlds_opened"), "info");
-      loadWorlds();
-    });
-  }
-
-  if (els.btnWorldsBack) {
-    els.btnWorldsBack.addEventListener("click", () => {
-      navigateTo("control");
-      showFeedback(t("ctrl.control_opened"), "info");
-    });
-  }
-
-  if (els.btnImportWorld) {
-    els.btnImportWorld.addEventListener("click", async () => {
-      try {
-        const selectedPath = await open({
-          directory: false,
-          multiple: false,
-          title: t("ctrl.pick_world_zip_title"),
-          filters: [{ name: "Zip Archive", extensions: ["zip"] }]
-        });
-
-        if (!selectedPath || Array.isArray(selectedPath)) return;
-
-        const newName = await requestText(t("worlds.import_prompt"), "world");
-        if (!newName) return;
-        showFeedback(t("ctrl.world_importing", { name: newName }), "info");
-        await invoke("importar_mundo_zip", { zipPath: selectedPath, mundo: newName });
-        showFeedback(t("ctrl.world_imported", { name: newName }), "success");
-        loadWorlds();
-      } catch (e) {
-        showFeedback(t("ctrl.world_import_error", { error: e }), "error");
-      }
-    });
-  }
-
-  if (els.btnCreateWorld) {
-    els.btnCreateWorld.addEventListener("click", async () => {
-      try {
-        const newName = await requestText(t("worlds.new_prompt"), t("worlds.new_default_name"));
-        if (!newName) return;
-        showFeedback(t("ctrl.world_creating", { name: newName }), "info");
-        await invoke("crear_mundo_nuevo", { mundo: newName });
-        showFeedback(t("ctrl.world_created", { name: newName }), "success");
-        loadWorlds();
-      } catch (e) {
-        showFeedback(t("ctrl.world_create_error", { error: e }), "error");
-      }
-    });
-  }
-
-  if (els.btnAddOp) {
-    els.btnAddOp.addEventListener("click", () => {
-      const name = els.inputAddOp.value.trim();
-      if (!name) return;
-      addItemToList("ops.json", { uuid: "", name: name, level: 4, bypassesPlayerLimit: false }, els.listOps, handleRemoveOp);
-      els.inputAddOp.value = "";
-    });
-  }
-
-  if (els.btnAddWhitelist) {
-    els.btnAddWhitelist.addEventListener("click", () => {
-      const name = els.inputAddWhitelist.value.trim();
-      if (!name) return;
-      addItemToList("whitelist.json", { uuid: "", name: name }, els.listWhitelist, handleRemoveWhitelist);
-      els.inputAddWhitelist.value = "";
-    });
-  }
-
-  if (els.btnAddBannedPlayer) {
-    els.btnAddBannedPlayer.addEventListener("click", () => {
-      const name = els.inputAddBannedPlayer.value.trim();
-      if (!name) return;
-      const formatter = new Date();
-      addItemToList("banned-players.json", { uuid: "", name: name, created: formatter.toISOString().split('T')[0] + " 00:00:00 +0000", source: "Server", expires: "forever", reason: "Banned by an operator." }, els.listBannedPlayers, handleRemoveBannedPlayer);
-      els.inputAddBannedPlayer.value = "";
-    });
-  }
-
-  if (els.btnAddBannedIp) {
-    els.btnAddBannedIp.addEventListener("click", () => {
-      const ip = els.inputAddBannedIp.value.trim();
-      if (!ip) return;
-      const formatter = new Date();
-      addItemToList("banned-ips.json", { ip: ip, created: formatter.toISOString().split('T')[0] + " 00:00:00 +0000", source: "Server", expires: "forever", reason: "Banned by an operator." }, els.listBannedIps, handleRemoveBannedIp);
-      els.inputAddBannedIp.value = "";
-    });
-  }
-
+// Pantalla de inicio: salir, abrir carpeta, abrir servidor existente o el último.
+function initHomeEvents() {
   if (els.btnHomeExit) {
     els.btnHomeExit.addEventListener("click", () => {
       invoke("salir_aplicacion");
@@ -219,7 +140,10 @@ export function initServerControlEvents() {
       showFeedback(t("ctrl.opening_last_server", { name: appState.activeSession.server_name }), "info");
     });
   }
+}
 
+// Panel de control: navegación, arrancar/detener, carpeta, borrar servidor y EULA.
+function initControlPanelEvents() {
   if (els.btnControlBack) {
     els.btnControlBack.addEventListener("click", () => {
       if (els.btnControlBack.disabled) return;
@@ -331,7 +255,10 @@ export function initServerControlEvents() {
       navigateTo("control");
     });
   }
+}
 
+// Configuración del servidor: elegir jar y guardar cambios.
+function initServerConfigEvents() {
   if (els.btnControlSelectJar) {
     els.btnControlSelectJar.addEventListener("click", async () => {
       try {
@@ -355,7 +282,94 @@ export function initServerControlEvents() {
       }
     });
   }
+}
 
+// Origen del jar en la configuración (archivo local o descarga) y selector de motor.
+function initJarSourceEvents() {
+  const groupControlJarSource = document.querySelector("#group-control-jar-source");
+  if (groupControlJarSource) {
+    groupControlJarSource.querySelectorAll('.mc-btn-group-item').forEach(btn => {
+      btn.addEventListener("click", () => {
+        const val = btn.dataset.value;
+        if (val === "local") {
+          els.controlSourceLocal.checked = true;
+          els.controlSourceLocal.dispatchEvent(new Event('change'));
+        } else {
+          els.controlSourceDownload.checked = true;
+          els.controlSourceDownload.dispatchEvent(new Event('change'));
+        }
+      });
+    });
+  }
+
+  if (els.controlSourceLocal && els.controlSourceDownload) {
+    const syncControlVisual = () => {
+      const isLocal = els.controlSourceLocal.checked;
+      if (groupControlJarSource) {
+        groupControlJarSource.querySelectorAll('.mc-btn-group-item').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.value === (isLocal ? 'local' : 'download'));
+        });
+      }
+      if (isLocal) {
+        els.controlLocalContainer.style.display = "flex";
+        els.controlDownloadContainer.style.display = "none";
+      } else {
+        els.controlLocalContainer.style.display = "none";
+        els.controlDownloadContainer.style.display = "block";
+        loadControlDownloadVersions();
+      }
+    };
+    els.controlSourceLocal.addEventListener("change", syncControlVisual);
+    els.controlSourceDownload.addEventListener("change", syncControlVisual);
+  }
+  
+  if (els.controlEngineSelect) {
+    els.controlEngineSelect.addEventListener("change", loadControlDownloadVersions);
+  }
+
+  async function loadControlDownloadVersions() {
+    if (!els.controlVersionSelect) return;
+    
+    els.controlVersionSelect.innerHTML = `<option value="">${t("config.loading_versions")}</option>`;
+    els.controlVersionSelect.disabled = true;
+
+    const type = els.controlEngineSelect.value;
+    try {
+      if (type === "paper") {
+        const res = await fetch("https://fill.papermc.io/v3/projects/paper");
+        const data = await res.json();
+        const versions = Object.values(data.versions).flat();
+        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+      } else if (type === "vanilla" || type === "fabric") {
+        const res = await fetch("https://launchermeta.mojang.com/mc/game/version_manifest.json");
+        const data = await res.json();
+        globals.cachedVanillaVersions = data.versions;
+        const versions = data.versions.filter(v => v.type === "release");
+        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.id)}</option>`).join("");
+      } else if (type === "purpur") {
+        const res = await fetch("https://api.purpurmc.org/v2/purpur");
+        const data = await res.json();
+        const versions = [...data.versions].reverse();
+        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+      } else if (type === "forge") {
+        const versions = await fetchForgeVersions();
+        globals.cachedForgeVersions = versions;
+        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(`${v.mcVersion}|${v.forgeVersion}`)}">${escapeHtml(`${v.mcVersion} (${v.forgeVersion})`)}</option>`).join("");
+      } else if (type === "neoforge") {
+        const versions = await fetchNeoForgeVersions();
+        globals.cachedNeoForgeVersions = versions;
+        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(`${v.mcVersion}|${v.neoVersion}`)}">${escapeHtml(`${v.mcVersion} (${v.neoVersion})`)}</option>`).join("");
+      }
+      els.controlVersionSelect.disabled = false;
+    } catch (e) {
+      els.controlVersionSelect.innerHTML = `<option value="">${t("common.load_error")}</option>`;
+      console.error(e);
+    }
+  }
+}
+
+// Consola: enviar comandos con el botón o con Enter.
+function initConsoleEvents() {
   if (els.btnSendCommand) {
     els.btnSendCommand.addEventListener("click", async () => {
       try {
@@ -381,14 +395,10 @@ export function initServerControlEvents() {
       }
     });
   }
+}
 
-  if (els.serverName) els.serverName.addEventListener("input", updateControls);
-  if (els.javaVersion) els.javaVersion.addEventListener("change", updateControls);
-  if (els.memoryGb) els.memoryGb.addEventListener("input", updateControls);
-  if (els.controlServerName) els.controlServerName.addEventListener("input", () => { });
-  if (els.controlJavaVersion) els.controlJavaVersion.addEventListener("change", () => { });
-  if (els.controlMemoryGb) els.controlMemoryGb.addEventListener("input", () => { });
-
+// Editor de server.properties: abrir, guardar y volver.
+function initPropertiesEvents() {
   if (els.btnOpenProperties) {
     els.btnOpenProperties.addEventListener("click", async () => {
       try {
@@ -427,43 +437,150 @@ export function initServerControlEvents() {
       navigateTo("control");
     });
   }
+}
 
-  const refreshExtensionsList = () => {
-    if (activeSubTab === "installed") {
-      loadInstalledExtensions();
-    } else {
-      searchModrinth(els.inputSearchExtension.value);
-    }
-  };
+// Jugadores: pestañas de conectados/accesos y altas en cada lista.
+function initPlayersEvents() {
+  if (els.btnOpenPlayers) {
+    els.btnOpenPlayers.addEventListener("click", () => {
+      navigateTo("players");
+      showFeedback(t("ctrl.players_opened"), "info");
+      loadAllPlayerLists();
+    });
+  }
 
-  const selectCategoryTab = (activeButton) => {
-    const buttons = [els.tabCategoryPlugins, els.tabCategoryMods, els.tabCategoryDatapacks];
-    buttons.forEach(btn => {
-      if (!btn) return;
-      if (btn === activeButton) {
-        btn.classList.add("active");
-        btn.classList.remove("secondary");
-      } else {
-        btn.classList.remove("active");
-        btn.classList.add("secondary");
+  if (els.btnPlayersBack) {
+    els.btnPlayersBack.addEventListener("click", () => {
+      navigateTo("control");
+      showFeedback(t("ctrl.control_opened"), "info");
+    });
+  }
+
+  if (els.tabViewOnlinePlayers) {
+    els.tabViewOnlinePlayers.addEventListener("click", () => {
+      els.tabViewOnlinePlayers.classList.add("active");
+      els.tabViewOnlinePlayers.classList.remove("secondary");
+      els.tabViewAccessManagement.classList.remove("active");
+      els.tabViewAccessManagement.classList.add("secondary");
+      
+      els.sectionOnlinePlayers.hidden = false;
+      els.sectionAccessManagement.hidden = true;
+    });
+  }
+
+  if (els.tabViewAccessManagement) {
+    els.tabViewAccessManagement.addEventListener("click", () => {
+      els.tabViewAccessManagement.classList.add("active");
+      els.tabViewAccessManagement.classList.remove("secondary");
+      els.tabViewOnlinePlayers.classList.remove("active");
+      els.tabViewOnlinePlayers.classList.add("secondary");
+      
+      els.sectionAccessManagement.hidden = false;
+      els.sectionOnlinePlayers.hidden = true;
+      loadAllPlayerLists();
+    });
+  }
+
+  if (els.btnAddOp) {
+    els.btnAddOp.addEventListener("click", () => {
+      const name = els.inputAddOp.value.trim();
+      if (!name) return;
+      addItemToList("ops.json", { uuid: "", name: name, level: 4, bypassesPlayerLimit: false }, els.listOps, handleRemoveOp);
+      els.inputAddOp.value = "";
+    });
+  }
+
+  if (els.btnAddWhitelist) {
+    els.btnAddWhitelist.addEventListener("click", () => {
+      const name = els.inputAddWhitelist.value.trim();
+      if (!name) return;
+      addItemToList("whitelist.json", { uuid: "", name: name }, els.listWhitelist, handleRemoveWhitelist);
+      els.inputAddWhitelist.value = "";
+    });
+  }
+
+  if (els.btnAddBannedPlayer) {
+    els.btnAddBannedPlayer.addEventListener("click", () => {
+      const name = els.inputAddBannedPlayer.value.trim();
+      if (!name) return;
+      const formatter = new Date();
+      addItemToList("banned-players.json", { uuid: "", name: name, created: formatter.toISOString().split('T')[0] + " 00:00:00 +0000", source: "Server", expires: "forever", reason: "Banned by an operator." }, els.listBannedPlayers, handleRemoveBannedPlayer);
+      els.inputAddBannedPlayer.value = "";
+    });
+  }
+
+  if (els.btnAddBannedIp) {
+    els.btnAddBannedIp.addEventListener("click", () => {
+      const ip = els.inputAddBannedIp.value.trim();
+      if (!ip) return;
+      const formatter = new Date();
+      addItemToList("banned-ips.json", { ip: ip, created: formatter.toISOString().split('T')[0] + " 00:00:00 +0000", source: "Server", expires: "forever", reason: "Banned by an operator." }, els.listBannedIps, handleRemoveBannedIp);
+      els.inputAddBannedIp.value = "";
+    });
+  }
+}
+
+// Mundos: abrir la pantalla, importar un .zip y crear uno nuevo.
+function initWorldsEvents() {
+  initWorldsPage();
+
+  if (els.btnOpenWorlds) {
+    els.btnOpenWorlds.addEventListener("click", () => {
+      navigateTo("worlds");
+      showFeedback(t("ctrl.worlds_opened"), "info");
+      loadWorlds();
+    });
+  }
+
+  if (els.btnWorldsBack) {
+    els.btnWorldsBack.addEventListener("click", () => {
+      navigateTo("control");
+      showFeedback(t("ctrl.control_opened"), "info");
+    });
+  }
+
+  if (els.btnImportWorld) {
+    els.btnImportWorld.addEventListener("click", async () => {
+      try {
+        const selectedPath = await open({
+          directory: false,
+          multiple: false,
+          title: t("ctrl.pick_world_zip_title"),
+          filters: [{ name: "Zip Archive", extensions: ["zip"] }]
+        });
+
+        if (!selectedPath || Array.isArray(selectedPath)) return;
+
+        const newName = await requestText(t("worlds.import_prompt"), "world");
+        if (!newName) return;
+        showFeedback(t("ctrl.world_importing", { name: newName }), "info");
+        await invoke("importar_mundo_zip", { zipPath: selectedPath, mundo: newName });
+        showFeedback(t("ctrl.world_imported", { name: newName }), "success");
+        loadWorlds();
+      } catch (e) {
+        showFeedback(t("ctrl.world_import_error", { error: e }), "error");
       }
     });
-  };
+  }
 
-  const selectSubTab = (activeButton) => {
-    const buttons = [els.tabViewInstalled, els.tabViewDisabled, els.tabViewSearch];
-    buttons.forEach(btn => {
-      if (!btn) return;
-      if (btn === activeButton) {
-        btn.classList.add("active");
-        btn.classList.remove("secondary");
-      } else {
-        btn.classList.remove("active");
-        btn.classList.add("secondary");
+  if (els.btnCreateWorld) {
+    els.btnCreateWorld.addEventListener("click", async () => {
+      try {
+        const newName = await requestText(t("worlds.new_prompt"), t("worlds.new_default_name"));
+        if (!newName) return;
+        showFeedback(t("ctrl.world_creating", { name: newName }), "info");
+        await invoke("crear_mundo_nuevo", { mundo: newName });
+        showFeedback(t("ctrl.world_created", { name: newName }), "success");
+        loadWorlds();
+      } catch (e) {
+        showFeedback(t("ctrl.world_create_error", { error: e }), "error");
       }
     });
-  };
+  }
+}
 
+// Extensiones: abrir/cerrar la pantalla, importar y desactivar mods de cliente.
+function initExtensionsNavigationEvents() {
   if (els.btnOpenExtensions) {
     els.btnOpenExtensions.addEventListener("click", async () => {
       navigateTo("extensions");
@@ -501,7 +618,10 @@ export function initServerControlEvents() {
       }
     });
   }
+}
 
+// Extensiones: pestañas de instalados/descargar, proveedor, categoría y estado.
+function initExtensionsTabEvents() {
   // Pestañas Principales Superiores (Instalados vs Descargar)
   if (els.tabExtInstalled) {
     els.tabExtInstalled.addEventListener("click", () => {
@@ -615,7 +735,10 @@ export function initServerControlEvents() {
       loadInstalledExtensions();
     });
   }
+}
 
+// Extensiones: búsqueda, diálogos de versiones y vista previa.
+function initExtensionsSearchEvents() {
   if (els.btnSearchProviderCycle && els.selectSearchProvider) {
     els.btnSearchProviderCycle.addEventListener("click", () => {
       const select = els.selectSearchProvider;
@@ -674,21 +797,10 @@ export function initServerControlEvents() {
       searchModrinth(els.inputSearchExtension.value);
     });
   }
+}
 
-  const selectAdminTab = (activeButton) => {
-    const buttons = [els.tabBackupsList, els.tabTasksList];
-    buttons.forEach(btn => {
-      if (!btn) return;
-      if (btn === activeButton) {
-        btn.classList.add("active");
-        btn.classList.remove("secondary");
-      } else {
-        btn.classList.remove("active");
-        btn.classList.add("secondary");
-      }
-    });
-  };
-
+// Backups y tareas programadas: pestañas, crear backup y diálogo de nueva tarea.
+function initBackupsEvents() {
   if (els.btnOpenBackups) {
     els.btnOpenBackups.addEventListener("click", async () => {
       navigateTo("backups");
@@ -765,87 +877,4 @@ export function initServerControlEvents() {
       if (els.groupTaskTime) els.groupTaskTime.hidden = els.taskTrigger.value !== "daily";
     });
   }
-  
-  const groupControlJarSource = document.querySelector("#group-control-jar-source");
-  if (groupControlJarSource) {
-    groupControlJarSource.querySelectorAll('.mc-btn-group-item').forEach(btn => {
-      btn.addEventListener("click", () => {
-        const val = btn.dataset.value;
-        if (val === "local") {
-          els.controlSourceLocal.checked = true;
-          els.controlSourceLocal.dispatchEvent(new Event('change'));
-        } else {
-          els.controlSourceDownload.checked = true;
-          els.controlSourceDownload.dispatchEvent(new Event('change'));
-        }
-      });
-    });
-  }
-
-  if (els.controlSourceLocal && els.controlSourceDownload) {
-    const syncControlVisual = () => {
-      const isLocal = els.controlSourceLocal.checked;
-      if (groupControlJarSource) {
-        groupControlJarSource.querySelectorAll('.mc-btn-group-item').forEach(btn => {
-          btn.classList.toggle('active', btn.dataset.value === (isLocal ? 'local' : 'download'));
-        });
-      }
-      if (isLocal) {
-        els.controlLocalContainer.style.display = "flex";
-        els.controlDownloadContainer.style.display = "none";
-      } else {
-        els.controlLocalContainer.style.display = "none";
-        els.controlDownloadContainer.style.display = "block";
-        loadControlDownloadVersions();
-      }
-    };
-    els.controlSourceLocal.addEventListener("change", syncControlVisual);
-    els.controlSourceDownload.addEventListener("change", syncControlVisual);
-  }
-  
-  if (els.controlEngineSelect) {
-    els.controlEngineSelect.addEventListener("change", loadControlDownloadVersions);
-  }
-
-  async function loadControlDownloadVersions() {
-    if (!els.controlVersionSelect) return;
-    
-    els.controlVersionSelect.innerHTML = `<option value="">${t("config.loading_versions")}</option>`;
-    els.controlVersionSelect.disabled = true;
-
-    const type = els.controlEngineSelect.value;
-    try {
-      if (type === "paper") {
-        const res = await fetch("https://fill.papermc.io/v3/projects/paper");
-        const data = await res.json();
-        const versions = Object.values(data.versions).flat();
-        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
-      } else if (type === "vanilla" || type === "fabric") {
-        const res = await fetch("https://launchermeta.mojang.com/mc/game/version_manifest.json");
-        const data = await res.json();
-        globals.cachedVanillaVersions = data.versions;
-        const versions = data.versions.filter(v => v.type === "release");
-        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.id)}</option>`).join("");
-      } else if (type === "purpur") {
-        const res = await fetch("https://api.purpurmc.org/v2/purpur");
-        const data = await res.json();
-        const versions = [...data.versions].reverse();
-        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
-      } else if (type === "forge") {
-        const versions = await fetchForgeVersions();
-        globals.cachedForgeVersions = versions;
-        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(`${v.mcVersion}|${v.forgeVersion}`)}">${escapeHtml(`${v.mcVersion} (${v.forgeVersion})`)}</option>`).join("");
-      } else if (type === "neoforge") {
-        const versions = await fetchNeoForgeVersions();
-        globals.cachedNeoForgeVersions = versions;
-        els.controlVersionSelect.innerHTML = versions.map(v => `<option value="${escapeHtml(`${v.mcVersion}|${v.neoVersion}`)}">${escapeHtml(`${v.mcVersion} (${v.neoVersion})`)}</option>`).join("");
-      }
-      els.controlVersionSelect.disabled = false;
-    } catch (e) {
-      els.controlVersionSelect.innerHTML = `<option value="">${t("common.load_error")}</option>`;
-      console.error(e);
-    }
-  }
-
-  startScheduler();
 }
