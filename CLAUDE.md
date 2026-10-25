@@ -18,7 +18,7 @@ Ejecutar desde la raíz del repo:
 - Lint: `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` y `cargo fmt` deben quedar limpios. HTML: `.htmlhintrc` (htmlhint). No hay linter para JS.
 - Release: el workflow `.github/workflows/release.yml` se dispara con tags `v*` y construye instaladores Windows/macOS/Linux.
 
-Los tests Rust son módulos `#[cfg(test)]` en línea en casi todos los archivos de `commands/` y `core/` (sessions, server_files, java, worlds, backups, extensions, mrpack, system, runtime, diagnostics, errores, models). No hay tests de frontend.
+Los tests Rust son módulos `#[cfg(test)]` en línea en casi todos los archivos de `commands/` y `core/` (sessions, server_files, java, worlds, backups, extensions, mrpack, system, runtime, diagnostics, errores, models). El frontend no tiene tests propios, pero `src-tauri/tests/frontend.rs` lo revisa de forma estática: imports que apuntan a exports reales, claves `t("…")`/`data-i18n*` presentes en ambos idiomas y mismas claves en `es.js` y `en.js`. Tras tocar el JS, `cargo test` debe pasar.
 
 ## Arquitectura
 

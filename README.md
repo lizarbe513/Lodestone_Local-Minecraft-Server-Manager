@@ -257,7 +257,7 @@ git clone https://github.com/lizarbe513/Lodestone-Minecraft-ServerManager.git
 cd Lodestone-Minecraft-ServerManager
 
 cargo tauri dev                                      # modo desarrollo
-cargo test --manifest-path src-tauri/Cargo.toml      # pruebas
+cargo test --manifest-path src-tauri/Cargo.toml      # pruebas (incluye revisión estática del JS)
 cargo tauri build                                    # binario de producción
 ```
 
