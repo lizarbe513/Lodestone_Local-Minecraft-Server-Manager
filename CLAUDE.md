@@ -18,7 +18,7 @@ Ejecutar desde la raíz del repo:
 - Lint: `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` y `cargo fmt` deben quedar limpios. HTML: `.htmlhintrc` (htmlhint). No hay linter para JS.
 - Release: el workflow `.github/workflows/release.yml` se dispara con tags `v*` y construye instaladores Windows/macOS/Linux.
 
-Los tests Rust son módulos `#[cfg(test)]` en línea en casi todos los archivos de `commands/` y `core/` (sessions, server_files, java, worlds, backups, extensions, mrpack, system, runtime, diagnostics, models). No hay tests de frontend.
+Los tests Rust son módulos `#[cfg(test)]` en línea en casi todos los archivos de `commands/` y `core/` (sessions, server_files, java, worlds, backups, extensions, mrpack, system, runtime, diagnostics, errores, models). No hay tests de frontend.
 
 ## Arquitectura
 
@@ -35,6 +35,7 @@ Los tests Rust son módulos `#[cfg(test)]` en línea en casi todos los archivos 
   - Los comandos que escriben o extraen trabajan sobre la carpeta del servidor activo (`current_session`), no sobre rutas libres del frontend. Los archivos de un `.mrpack` se descargan con `descargar_archivo_modpack` (valida ruta, dominio y hash).
   - Operaciones destructivas (borrar/renombrar mundos, restaurar, cambiar configuración) exigen `ensure_server_is_idle`.
   - Borrar la carpeta de un servidor solo se permite si está en `saved_servers` y tiene su archivo de sesión.
+- Errores: los comandos devuelven `Result<T, ErrorApp>` (`core/errores.rs`), nunca un `String`. Un error nuevo es `ErrorApp::new("error.<clave>").con("dato", valor)` con la clave en **ambos** locales (el test `toda_clave_de_error_tiene_traduccion` lo comprueba). El envoltorio `invoke` de `core/api.js` lo traduce, así el frontend recibe texto. Los mensajes a la terminal de la app van con `emit_log_i18n` y clave `terminal.*`.
 - Los comandos Tauri síncronos (`pub fn`) corren en el hilo de la ventana: todo lo que lea muchos archivos, abra zips/jars o recorra procesos va como `async` + `tauri::async_runtime::spawn_blocking`.
 - La detección de Java (`java.rs`) cubre Linux, macOS y Windows (JAVA_HOME, PATH y carpetas típicas de cada sistema) y lee la versión del archivo `release`, sin lanzar procesos.
 

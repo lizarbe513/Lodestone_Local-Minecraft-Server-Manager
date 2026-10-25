@@ -1,3 +1,4 @@
+use crate::core::errores::ErrorApp;
 use crate::{
     commands::java::collect_java_versions,
     commands::server_files::eula_needs_acceptance,
@@ -95,7 +96,7 @@ pub fn update_active_session(
     app_handle: &tauri::AppHandle,
     runtime: &Arc<Mutex<ServerRuntime>>,
     session: Option<ServerSession>,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     let mut config = load_app_config(app_handle).unwrap_or_default();
     config.active_session = session.clone();
 
@@ -112,7 +113,7 @@ pub fn update_active_session(
 
     let mut runtime_guard = runtime
         .lock()
-        .map_err(|_| "No se pudo actualizar la sesión activa.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
     runtime_guard.saved_servers = config.saved_servers;
     runtime_guard.active_session = session;
     runtime_guard.eula_pending = false;
@@ -126,11 +127,11 @@ pub fn update_active_session(
 pub fn sync_runtime_from_saved_config(
     app_handle: &tauri::AppHandle,
     runtime: &Arc<Mutex<ServerRuntime>>,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     let config = load_app_config(app_handle)?;
     let mut runtime_guard = runtime
         .lock()
-        .map_err(|_| "No se pudo sincronizar la configuración guardada.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
 
     runtime_guard.saved_servers = config.saved_servers;
 
@@ -143,102 +144,104 @@ pub fn sync_runtime_from_saved_config(
     Ok(())
 }
 
-pub fn ensure_server_is_idle(runtime: &Arc<Mutex<ServerRuntime>>) -> Result<(), String> {
+pub fn ensure_server_is_idle(runtime: &Arc<Mutex<ServerRuntime>>) -> Result<(), ErrorApp> {
     let runtime_guard = runtime
         .lock()
-        .map_err(|_| "No se pudo acceder al estado del servidor.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
 
     if runtime_guard.child.is_some() || runtime_guard.status != ServerStatus::Offline {
-        return Err("Debes detener o cerrar la sesión actual antes de cambiar de servidor.".into());
+        return Err(ErrorApp::new("error.session_busy"));
     }
 
     Ok(())
 }
 
-pub fn current_session(runtime: &Arc<Mutex<ServerRuntime>>) -> Result<ServerSession, String> {
+pub fn current_session(runtime: &Arc<Mutex<ServerRuntime>>) -> Result<ServerSession, ErrorApp> {
     let runtime_guard = runtime
         .lock()
-        .map_err(|_| "No se pudo acceder a la sesión actual.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
 
     runtime_guard
         .active_session
         .clone()
-        .ok_or_else(|| "No hay una sesión de servidor activa.".to_string())
+        .ok_or_else(|| ErrorApp::new("error.no_session"))
 }
 
-pub fn pending_eula_session(runtime: &Arc<Mutex<ServerRuntime>>) -> Result<ServerSession, String> {
+pub fn pending_eula_session(
+    runtime: &Arc<Mutex<ServerRuntime>>,
+) -> Result<ServerSession, ErrorApp> {
     let runtime_guard = runtime
         .lock()
-        .map_err(|_| "No se pudo acceder a la sesión actual.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
 
     if runtime_guard.status != ServerStatus::WaitingEula || !runtime_guard.eula_pending {
-        return Err("No hay un EULA pendiente por aceptar.".into());
+        return Err(ErrorApp::new("error.no_eula_pending"));
     }
 
     runtime_guard
         .active_session
         .clone()
-        .ok_or_else(|| "No hay una sesión de servidor activa.".to_string())
+        .ok_or_else(|| ErrorApp::new("error.no_session"))
 }
 
-fn send_command_to_server(process: &mut CommandChild, command: &str) -> Result<(), String> {
+fn send_command_to_server(process: &mut CommandChild, command: &str) -> Result<(), ErrorApp> {
     let command = command.trim();
     if command.is_empty() {
-        return Err("El comando no puede estar vacío.".into());
+        return Err(ErrorApp::new("error.command_empty"));
     }
 
     let payload = format!("{command}\n");
     process
         .write(payload.as_bytes())
-        .map_err(|e| format!("No se pudo enviar el comando al servidor: {e}"))
+        .map_err(|e| ErrorApp::new("error.command_send").con("detalle", e))
 }
 
 pub fn send_console_command(
     runtime: &Arc<Mutex<ServerRuntime>>,
     command: &str,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     let mut runtime_guard = runtime
         .lock()
-        .map_err(|_| "No se pudo acceder al proceso del servidor.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
 
     if runtime_guard.status != ServerStatus::Running
         && runtime_guard.status != ServerStatus::WaitingEula
     {
-        return Err("El servidor aún no está listo para recibir comandos.".into());
+        return Err(ErrorApp::new("error.server_not_ready"));
     }
 
     let child = runtime_guard
         .child
         .as_mut()
-        .ok_or_else(|| "El servidor no está en ejecución.".to_string())?;
+        .ok_or_else(|| ErrorApp::new("error.server_not_running"))?;
 
     send_command_to_server(child, command)
 }
 
-pub fn stop_server(runtime: &Arc<Mutex<ServerRuntime>>) -> Result<(), String> {
+pub fn stop_server(runtime: &Arc<Mutex<ServerRuntime>>) -> Result<(), ErrorApp> {
     let mut runtime_guard = runtime
         .lock()
-        .map_err(|_| "No se pudo acceder al proceso del servidor.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
 
     let child = runtime_guard
         .child
         .as_mut()
-        .ok_or_else(|| "El servidor no está en ejecución.".to_string())?;
+        .ok_or_else(|| ErrorApp::new("error.server_not_running"))?;
 
     send_command_to_server(child, "stop")
 }
 
 /// Mata el proceso del servidor y todos sus descendientes. Con `sh run.sh` (Forge/NeoForge)
 /// el `java` real es hijo del shell: matar solo el shell lo dejaría huérfano.
-pub fn kill_server_tree(runtime: &Arc<Mutex<ServerRuntime>>) -> Result<(), String> {
+pub fn kill_server_tree(runtime: &Arc<Mutex<ServerRuntime>>) -> Result<(), ErrorApp> {
     let mut runtime_guard = runtime
         .lock()
-        .map_err(|_| "No se pudo acceder al proceso del servidor.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
 
     let child = runtime_guard
         .child
         .take()
-        .ok_or_else(|| "El servidor no está en ejecución.".to_string())?;
+        .ok_or_else(|| ErrorApp::new("error.server_not_running"))?;
     let root_pid = sysinfo::Pid::from_u32(child.pid());
 
     runtime_guard
@@ -258,7 +261,7 @@ pub fn kill_server_tree(runtime: &Arc<Mutex<ServerRuntime>>) -> Result<(), Strin
 
     child
         .kill()
-        .map_err(|e| format!("No se pudo detener el proceso del servidor: {e}"))
+        .map_err(|e| ErrorApp::new("error.server_kill").con("detalle", e))
 }
 
 /// Detiene el servidor de forma ordenada (`stop` guarda el mundo) y espera a que termine.
@@ -337,7 +340,7 @@ fn mark_server_as_running_if_ready(
     app_handle: &tauri::AppHandle,
     runtime: &Arc<Mutex<ServerRuntime>>,
     output: &str,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     if !output_indicates_server_ready(output) {
         return Ok(());
     }
@@ -345,7 +348,7 @@ fn mark_server_as_running_if_ready(
     let should_emit = {
         let mut runtime_guard = runtime
             .lock()
-            .map_err(|_| "No se pudo actualizar el estado del servidor.".to_string())?;
+            .map_err(|_| ErrorApp::new("error.state_access"))?;
 
         if runtime_guard.status == ServerStatus::Starting && runtime_guard.child.is_some() {
             runtime_guard.status = ServerStatus::Running;
@@ -449,7 +452,7 @@ pub fn setup_and_spawn_forge_server(
     app_handle: &tauri::AppHandle,
     server_dir: &std::path::Path,
     session: &ServerSession,
-) -> Result<tauri_plugin_shell::process::Command, String> {
+) -> Result<tauri_plugin_shell::process::Command, ErrorApp> {
     // let _ = crate::commands::server_files::ensure_eula_accepted(server_dir); // Let the normal server execution handle EULA creation, not here.
     let memory_mb = session.memory_gb * 1024;
     let run_bat = server_dir.join("run.bat");
@@ -553,7 +556,7 @@ pub fn spawn_server_process(
     app_handle: &tauri::AppHandle,
     runtime: &Arc<Mutex<ServerRuntime>>,
     session: ServerSession,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     validate_existing_session(&session)?;
 
     let server_dir = PathBuf::from(&session.server_dir);
@@ -561,10 +564,7 @@ pub fn spawn_server_process(
     // Validar conflicto de puertos
     let (ip, port) = get_server_ip_and_port(&server_dir);
     if is_port_in_use(&ip, port) {
-        return Err(format!(
-            "El puerto {} ya está siendo utilizado por otra aplicación. Por favor, asegúrate de que no esté en uso o cambia el puerto en la pestaña 'Propiedades'.",
-            port
-        ));
+        return Err(ErrorApp::new("error.port_in_use").con("puerto", port));
     }
 
     let is_forge_or_neoforge =
@@ -593,7 +593,7 @@ pub fn spawn_server_process(
     {
         let mut runtime_guard = runtime
             .lock()
-            .map_err(|_| "No se pudo preparar el estado del servidor.".to_string())?;
+            .map_err(|_| ErrorApp::new("error.state_access"))?;
         runtime_guard.status = ServerStatus::Starting;
         runtime_guard.eula_pending = false;
         runtime_guard.active_session = Some(session.clone());
@@ -613,7 +613,7 @@ pub fn spawn_server_process(
             {
                 let mut runtime_guard = runtime
                     .lock()
-                    .map_err(|_| "No se pudo actualizar el proceso del servidor.".to_string())?;
+                    .map_err(|_| ErrorApp::new("error.state_access"))?;
                 runtime_guard.child = Some(child);
                 runtime_guard.stats_pid = None;
                 runtime_guard.status = ServerStatus::Starting;
@@ -781,7 +781,7 @@ pub fn spawn_server_process(
         Err(error) => {
             let mut runtime_guard = runtime
                 .lock()
-                .map_err(|_| "No se pudo restaurar el estado del servidor.".to_string())?;
+                .map_err(|_| ErrorApp::new("error.state_access"))?;
             runtime_guard.child = None;
             runtime_guard.status = ServerStatus::Offline;
             runtime_guard.eula_pending = false;
@@ -795,7 +795,7 @@ pub fn spawn_server_process(
                 Some(serde_json::json!({ "error": error.to_string() })),
             );
 
-            Err(format!("No se pudo iniciar el servidor: {error}"))
+            Err(ErrorApp::new("error.server_start").con("detalle", error))
         }
     }
 }

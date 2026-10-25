@@ -1,4 +1,5 @@
 use crate::commands::server_files::validate_plain_name;
+use crate::core::errores::ErrorApp;
 use std::{fs, path::Path};
 use walkdir::WalkDir;
 use zip::write::SimpleFileOptions;
@@ -10,11 +11,11 @@ pub struct BackupInfo {
     pub size_bytes: u64,
 }
 
-pub fn create_full_backup(server_dir: &Path) -> Result<String, String> {
+pub fn create_full_backup(server_dir: &Path) -> Result<String, ErrorApp> {
     let backups_dir = server_dir.join("backups");
     if !backups_dir.exists() {
         fs::create_dir_all(&backups_dir)
-            .map_err(|e| format!("Error al crear carpeta de backups: {}", e))?;
+            .map_err(|e| ErrorApp::new("error.backup_dir_create").con("detalle", e))?;
     }
 
     let timestamp = std::time::SystemTime::now()
@@ -26,7 +27,7 @@ pub fn create_full_backup(server_dir: &Path) -> Result<String, String> {
     let backup_path = backups_dir.join(&backup_filename);
 
     let file = fs::File::create(&backup_path)
-        .map_err(|e| format!("Error al crear archivo zip de copia de seguridad: {}", e))?;
+        .map_err(|e| ErrorApp::new("error.backup_zip_create").con("detalle", e))?;
 
     let mut zip = zip::ZipWriter::new(file);
     let options = SimpleFileOptions::default()
@@ -57,24 +58,24 @@ pub fn create_full_backup(server_dir: &Path) -> Result<String, String> {
 
         if path.is_file() {
             zip.start_file(&name_str, options)
-                .map_err(|e| format!("Error al iniciar archivo zip: {}", e))?;
-            let mut f =
-                fs::File::open(path).map_err(|e| format!("Error al abrir archivo: {}", e))?;
+                .map_err(|e| ErrorApp::new("error.zip_start").con("detalle", e))?;
+            let mut f = fs::File::open(path)
+                .map_err(|e| ErrorApp::new("error.file_open").con("detalle", e))?;
             std::io::copy(&mut f, &mut zip)
-                .map_err(|e| format!("Error al copiar archivo a zip: {}", e))?;
+                .map_err(|e| ErrorApp::new("error.zip_copy_file").con("detalle", e))?;
         } else {
             zip.add_directory(&name_str, options)
-                .map_err(|e| format!("Error al añadir carpeta a zip: {}", e))?;
+                .map_err(|e| ErrorApp::new("error.zip_add_dir").con("detalle", e))?;
         }
     }
 
     zip.finish()
-        .map_err(|e| format!("Error al finalizar zip: {}", e))?;
+        .map_err(|e| ErrorApp::new("error.zip_finish").con("detalle", e))?;
 
     Ok(backup_filename)
 }
 
-pub fn list_backups(server_dir: &Path) -> Result<Vec<BackupInfo>, String> {
+pub fn list_backups(server_dir: &Path) -> Result<Vec<BackupInfo>, ErrorApp> {
     let mut backups = Vec::new();
     let backups_dir = server_dir.join("backups");
 
@@ -83,7 +84,7 @@ pub fn list_backups(server_dir: &Path) -> Result<Vec<BackupInfo>, String> {
     }
 
     let entries = fs::read_dir(backups_dir)
-        .map_err(|e| format!("Error al leer el directorio de backups: {}", e))?;
+        .map_err(|e| ErrorApp::new("error.backup_dir_read").con("detalle", e))?;
 
     for entry in entries.flatten() {
         let path = entry.path();
@@ -119,20 +120,18 @@ pub fn list_backups(server_dir: &Path) -> Result<Vec<BackupInfo>, String> {
 /// Carpeta temporal donde se extrae un backup antes de aplicarlo.
 const RESTORE_TMP_DIR: &str = ".lodestone-restore";
 
-fn extract_archive(backup_path: &Path, dest: &Path) -> Result<(), String> {
+fn extract_archive(backup_path: &Path, dest: &Path) -> Result<(), ErrorApp> {
     let file = fs::File::open(backup_path)
-        .map_err(|e| format!("Error al abrir archivo de backup: {}", e))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| {
-        format!(
-            "El archivo de copia de seguridad no es un zip válido: {}",
-            e
-        )
-    })?;
+        .map_err(|e| ErrorApp::new("error.backup_open").con("detalle", e))?;
+    let mut archive = zip::ZipArchive::new(file)
+        .map_err(|e| ErrorApp::new("error.backup_invalid_zip").con("detalle", e))?;
 
     for i in 0..archive.len() {
-        let mut file = archive
-            .by_index(i)
-            .map_err(|e| format!("La copia de seguridad está dañada (entrada {i}): {e}"))?;
+        let mut file = archive.by_index(i).map_err(|e| {
+            ErrorApp::new("error.backup_corrupt_entry")
+                .con("entrada", i)
+                .con("detalle", e)
+        })?;
         let outpath = match file.enclosed_name() {
             Some(path) => dest.join(path),
             None => continue,
@@ -140,16 +139,16 @@ fn extract_archive(backup_path: &Path, dest: &Path) -> Result<(), String> {
 
         if file.is_dir() {
             fs::create_dir_all(&outpath)
-                .map_err(|e| format!("Error al restaurar carpeta: {}", e))?;
+                .map_err(|e| ErrorApp::new("error.restore_dir").con("detalle", e))?;
         } else {
             if let Some(parent) = outpath.parent() {
                 fs::create_dir_all(parent)
-                    .map_err(|e| format!("Error al restaurar carpeta: {}", e))?;
+                    .map_err(|e| ErrorApp::new("error.restore_dir").con("detalle", e))?;
             }
             let mut outfile = fs::File::create(&outpath)
-                .map_err(|e| format!("Error al restaurar archivo: {}", e))?;
+                .map_err(|e| ErrorApp::new("error.restore_file").con("detalle", e))?;
             std::io::copy(&mut file, &mut outfile)
-                .map_err(|e| format!("Error al escribir archivo restaurado: {}", e))?;
+                .map_err(|e| ErrorApp::new("error.restore_write").con("detalle", e))?;
         }
     }
     Ok(())
@@ -159,25 +158,25 @@ fn extract_archive(backup_path: &Path, dest: &Path) -> Result<(), String> {
 /// todo salió bien, cada entrada de primer nivel del backup (p. ej. `world`, `mods`,
 /// `server.properties`) reemplaza por completo a la actual. Así no se mezclan chunks nuevos
 /// con el mundo restaurado y un zip dañado no deja el servidor a medias.
-pub fn restore_backup(server_dir: &Path, backup_name: &str) -> Result<(), String> {
-    let backup_name = validate_plain_name(backup_name, "backup")?;
+pub fn restore_backup(server_dir: &Path, backup_name: &str) -> Result<(), ErrorApp> {
+    let backup_name = validate_plain_name(backup_name)?;
     let backup_path = server_dir.join("backups").join(backup_name);
     if !backup_path.is_file() {
-        return Err("La copia de seguridad no existe".to_string());
+        return Err(ErrorApp::new("error.backup_not_found"));
     }
 
     let tmp_dir = server_dir.join(RESTORE_TMP_DIR);
     if tmp_dir.exists() {
         fs::remove_dir_all(&tmp_dir)
-            .map_err(|e| format!("No se pudo limpiar la carpeta temporal: {}", e))?;
+            .map_err(|e| ErrorApp::new("error.temp_dir_clean").con("detalle", e))?;
     }
     if let Err(error) = extract_archive(&backup_path, &tmp_dir) {
         let _ = fs::remove_dir_all(&tmp_dir);
         return Err(error);
     }
 
-    let entries =
-        fs::read_dir(&tmp_dir).map_err(|e| format!("Error al leer la copia extraída: {}", e))?;
+    let entries = fs::read_dir(&tmp_dir)
+        .map_err(|e| ErrorApp::new("error.restore_read_extracted").con("detalle", e))?;
     for entry in entries.flatten() {
         let name = entry.file_name();
         if name == "backups" {
@@ -191,31 +190,37 @@ pub fn restore_backup(server_dir: &Path, backup_name: &str) -> Result<(), String
         } else {
             Ok(())
         }
-        .map_err(|e| format!("No se pudo reemplazar `{}`: {}", name.to_string_lossy(), e))?;
-        fs::rename(entry.path(), &target)
-            .map_err(|e| format!("No se pudo restaurar `{}`: {}", name.to_string_lossy(), e))?;
+        .map_err(|e| {
+            ErrorApp::new("error.restore_replace")
+                .con("nombre", name.to_string_lossy())
+                .con("detalle", e)
+        })?;
+        fs::rename(entry.path(), &target).map_err(|e| {
+            ErrorApp::new("error.restore_item")
+                .con("nombre", name.to_string_lossy())
+                .con("detalle", e)
+        })?;
     }
 
     let _ = fs::remove_dir_all(&tmp_dir);
     Ok(())
 }
 
-pub fn delete_backup(server_dir: &Path, backup_name: &str) -> Result<(), String> {
-    let backup_name = validate_plain_name(backup_name, "backup")?;
+pub fn delete_backup(server_dir: &Path, backup_name: &str) -> Result<(), ErrorApp> {
+    let backup_name = validate_plain_name(backup_name)?;
 
     let backup_path = server_dir.join("backups").join(backup_name);
     if !backup_path.exists() {
-        return Err("La copia de seguridad no existe".to_string());
+        return Err(ErrorApp::new("error.backup_not_found"));
     }
 
-    fs::remove_file(backup_path)
-        .map_err(|e| format!("Error al eliminar el archivo de copia de seguridad: {}", e))
+    fs::remove_file(backup_path).map_err(|e| ErrorApp::new("error.backup_delete").con("detalle", e))
 }
 
 #[tauri::command]
 pub async fn crear_backup_completo(
     state: tauri::State<'_, crate::core::runtime::AppState>,
-) -> Result<String, String> {
+) -> Result<String, ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     let runtime = state.runtime.clone();
@@ -226,38 +231,38 @@ pub async fn crear_backup_completo(
         result
     })
     .await
-    .map_err(|e| format!("La copia de seguridad se interrumpió: {e}"))?
+    .map_err(|e| ErrorApp::new("error.backup_interrupted").con("detalle", e))?
 }
 
 #[tauri::command]
 pub async fn listar_backups(
     state: tauri::State<'_, crate::core::runtime::AppState>,
-) -> Result<Vec<BackupInfo>, String> {
+) -> Result<Vec<BackupInfo>, ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     tauri::async_runtime::spawn_blocking(move || list_backups(&path))
         .await
-        .map_err(|e| format!("No se pudieron listar las copias: {e}"))?
+        .map_err(|e| ErrorApp::new("error.backup_list").con("detalle", e))?
 }
 
 #[tauri::command]
 pub async fn restaurar_backup(
     state: tauri::State<'_, crate::core::runtime::AppState>,
     backup_name: String,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     crate::core::runtime::ensure_server_is_idle(&state.runtime)?;
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     tauri::async_runtime::spawn_blocking(move || restore_backup(&path, &backup_name))
         .await
-        .map_err(|e| format!("La restauración se interrumpió: {e}"))?
+        .map_err(|e| ErrorApp::new("error.restore_interrupted").con("detalle", e))?
 }
 
 #[tauri::command]
 pub fn eliminar_backup(
     state: tauri::State<crate::core::runtime::AppState>,
     backup_name: String,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     delete_backup(&path, &backup_name)

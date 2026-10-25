@@ -1,3 +1,4 @@
+use crate::core::errores::ErrorApp;
 use crate::core::models::{JavaOption, ServerSession};
 use std::{
     env, fs,
@@ -16,24 +17,24 @@ pub fn default_java_path() -> String {
         .unwrap_or_else(|| JAVA_EXECUTABLE.to_string())
 }
 
-pub fn validate_java_path(java_path: &str) -> Result<String, String> {
+pub fn validate_java_path(java_path: &str) -> Result<String, ErrorApp> {
     let trimmed = java_path.trim();
     if trimmed.is_empty() {
-        return Err("Debes seleccionar una versión de Java.".into());
+        return Err(ErrorApp::new("error.java_required"));
     }
 
     let path = Path::new(trimmed);
     if !path.is_file() {
-        return Err("La ruta de Java seleccionada no existe o no es ejecutable.".into());
+        return Err(ErrorApp::new("error.java_missing"));
     }
 
     #[cfg(unix)]
     {
         let metadata =
-            fs::metadata(path).map_err(|e| format!("No se pudo leer la ruta de Java: {e}"))?;
+            fs::metadata(path).map_err(|e| ErrorApp::new("error.java_read").con("detalle", e))?;
         let permissions = metadata.permissions();
         if permissions.mode() & 0o111 == 0 {
-            return Err("La ruta de Java seleccionada no es ejecutable.".into());
+            return Err(ErrorApp::new("error.java_not_executable"));
         }
     }
 
@@ -241,7 +242,7 @@ mod tests {
         fs::set_permissions(&temp_path, permissions).unwrap();
 
         let err = validate_java_path(temp_path.to_str().unwrap()).unwrap_err();
-        assert!(err.contains("ejecutable"));
+        assert_eq!(err.clave, "error.java_not_executable");
 
         let _ = fs::remove_file(&temp_path);
     }

@@ -1,4 +1,5 @@
 use crate::commands::server_files::validate_plain_name;
+use crate::core::errores::ErrorApp;
 use std::{fs, path::Path};
 use walkdir::WalkDir;
 use zip::write::SimpleFileOptions;
@@ -47,7 +48,7 @@ pub fn is_world_directory(path: &Path) -> bool {
     false
 }
 
-pub fn get_worlds(server_dir: &Path) -> Result<Vec<String>, String> {
+pub fn get_worlds(server_dir: &Path) -> Result<Vec<String>, ErrorApp> {
     let mut worlds = Vec::new();
 
     if !server_dir.is_dir() {
@@ -55,7 +56,7 @@ pub fn get_worlds(server_dir: &Path) -> Result<Vec<String>, String> {
     }
 
     let entries = fs::read_dir(server_dir)
-        .map_err(|e| format!("Error al leer directorio del servidor: {}", e))?;
+        .map_err(|e| ErrorApp::new("error.server_dir_read").con("detalle", e))?;
 
     for entry in entries.flatten() {
         let path = entry.path();
@@ -82,8 +83,8 @@ pub fn get_active_world(server_dir: &Path) -> String {
     "world".to_string()
 }
 
-pub fn set_active_world(server_dir: &Path, world_name: &str) -> Result<(), String> {
-    let world_name = validate_plain_name(world_name, "mundo")?;
+pub fn set_active_world(server_dir: &Path, world_name: &str) -> Result<(), ErrorApp> {
+    let world_name = validate_plain_name(world_name)?;
     let properties_path = server_dir.join("server.properties");
     let content = fs::read_to_string(&properties_path).unwrap_or_else(|_| String::new());
 
@@ -105,40 +106,40 @@ pub fn set_active_world(server_dir: &Path, world_name: &str) -> Result<(), Strin
     }
 
     fs::write(&properties_path, new_content)
-        .map_err(|e| format!("Error al guardar server.properties: {}", e))
+        .map_err(|e| ErrorApp::new("error.properties_save").con("detalle", e))
 }
 
-pub fn delete_world(server_dir: &Path, world_name: &str) -> Result<(), String> {
-    let world_name = validate_plain_name(world_name, "mundo")?;
+pub fn delete_world(server_dir: &Path, world_name: &str) -> Result<(), ErrorApp> {
+    let world_name = validate_plain_name(world_name)?;
     let world_path = server_dir.join(world_name);
     if !world_path.exists() {
-        return Err("El mundo no existe".to_string());
+        return Err(ErrorApp::new("error.world_not_found"));
     }
     // Solo se borran carpetas que realmente son mundos (nunca `mods`, `config`, ...).
     if !is_world_directory(&world_path) {
-        return Err(format!("`{world_name}` no es una carpeta de mundo."));
+        return Err(ErrorApp::new("error.not_a_world").con("mundo", world_name));
     }
 
     fs::remove_dir_all(world_path)
-        .map_err(|e| format!("Error al borrar la carpeta del mundo: {}", e))
+        .map_err(|e| ErrorApp::new("error.world_delete").con("detalle", e))
 }
 
-pub fn rename_world(server_dir: &Path, old_name: &str, new_name: &str) -> Result<(), String> {
-    let old_name = validate_plain_name(old_name, "mundo")?;
-    let new_name = validate_plain_name(new_name, "mundo")?;
+pub fn rename_world(server_dir: &Path, old_name: &str, new_name: &str) -> Result<(), ErrorApp> {
+    let old_name = validate_plain_name(old_name)?;
+    let new_name = validate_plain_name(new_name)?;
 
     let old_path = server_dir.join(old_name);
     let new_path = server_dir.join(new_name);
 
     if !old_path.exists() {
-        return Err("El mundo original no existe".to_string());
+        return Err(ErrorApp::new("error.world_not_found"));
     }
     if new_path.exists() {
-        return Err("Ya existe un archivo o carpeta con el nuevo nombre".to_string());
+        return Err(ErrorApp::new("error.name_taken"));
     }
 
     fs::rename(&old_path, &new_path)
-        .map_err(|e| format!("Error al renombrar la carpeta del mundo: {}", e))?;
+        .map_err(|e| ErrorApp::new("error.world_rename").con("detalle", e))?;
 
     if get_active_world(server_dir) == old_name {
         let _ = set_active_world(server_dir, new_name);
@@ -147,38 +148,38 @@ pub fn rename_world(server_dir: &Path, old_name: &str, new_name: &str) -> Result
     Ok(())
 }
 
-pub fn create_new_world(server_dir: &Path, world_name: &str) -> Result<(), String> {
-    let world_name = validate_plain_name(world_name, "mundo")?;
+pub fn create_new_world(server_dir: &Path, world_name: &str) -> Result<(), ErrorApp> {
+    let world_name = validate_plain_name(world_name)?;
 
     let world_path = server_dir.join(world_name);
     if world_path.exists() {
-        return Err("Ya existe un mundo o carpeta con ese nombre".to_string());
+        return Err(ErrorApp::new("error.name_taken"));
     }
 
     fs::create_dir_all(&world_path)
-        .map_err(|e| format!("Error al crear la carpeta del mundo: {}", e))
+        .map_err(|e| ErrorApp::new("error.world_dir_create").con("detalle", e))
 }
 
 pub fn import_world_zip(
     server_dir: &Path,
     zip_path_str: &str,
     world_name: &str,
-) -> Result<(), String> {
-    let world_name = validate_plain_name(world_name, "mundo")?;
+) -> Result<(), ErrorApp> {
+    let world_name = validate_plain_name(world_name)?;
 
     let world_path = server_dir.join(world_name);
     if world_path.exists() {
-        return Err("Ya existe un mundo o carpeta con ese nombre".to_string());
+        return Err(ErrorApp::new("error.name_taken"));
     }
 
-    let zip_file =
-        fs::File::open(zip_path_str).map_err(|e| format!("Error al abrir archivo zip: {}", e))?;
+    let zip_file = fs::File::open(zip_path_str)
+        .map_err(|e| ErrorApp::new("error.zip_open").con("detalle", e))?;
 
     let mut archive = zip::ZipArchive::new(zip_file)
-        .map_err(|e| format!("El archivo no es un zip válido: {}", e))?;
+        .map_err(|e| ErrorApp::new("error.zip_invalid").con("detalle", e))?;
 
     fs::create_dir_all(&world_path)
-        .map_err(|e| format!("Error al crear la carpeta del mundo: {}", e))?;
+        .map_err(|e| ErrorApp::new("error.world_dir_create").con("detalle", e))?;
 
     let result = extract_world_archive(&mut archive, &world_path);
     if result.is_err() {
@@ -190,11 +191,13 @@ pub fn import_world_zip(
 fn extract_world_archive(
     archive: &mut zip::ZipArchive<fs::File>,
     world_path: &Path,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     for i in 0..archive.len() {
-        let mut file = archive
-            .by_index(i)
-            .map_err(|e| format!("El zip está dañado (entrada {i}): {e}"))?;
+        let mut file = archive.by_index(i).map_err(|e| {
+            ErrorApp::new("error.zip_corrupt_entry")
+                .con("entrada", i)
+                .con("detalle", e)
+        })?;
         let outpath = match file.enclosed_name() {
             Some(path) => path.to_owned(),
             None => continue,
@@ -214,9 +217,9 @@ fn extract_world_archive(
                 }
             }
             let mut outfile = fs::File::create(&final_outpath)
-                .map_err(|e| format!("Error al extraer archivo: {}", e))?;
+                .map_err(|e| ErrorApp::new("error.extract_file").con("detalle", e))?;
             std::io::copy(&mut file, &mut outfile)
-                .map_err(|e| format!("Error al escribir archivo extraído: {}", e))?;
+                .map_err(|e| ErrorApp::new("error.extract_write").con("detalle", e))?;
         }
     }
 
@@ -250,18 +253,18 @@ fn zip_dir(
     Ok(())
 }
 
-pub fn backup_world(server_dir: &Path, world_name: &str) -> Result<String, String> {
-    let world_name = validate_plain_name(world_name, "mundo")?;
+pub fn backup_world(server_dir: &Path, world_name: &str) -> Result<String, ErrorApp> {
+    let world_name = validate_plain_name(world_name)?;
 
     let world_path = server_dir.join(world_name);
     if !world_path.exists() {
-        return Err("El mundo no existe".to_string());
+        return Err(ErrorApp::new("error.world_not_found"));
     }
 
     let backups_dir = server_dir.join("backups");
     if !backups_dir.exists() {
         fs::create_dir_all(&backups_dir)
-            .map_err(|e| format!("Error al crear carpeta de backups: {}", e))?;
+            .map_err(|e| ErrorApp::new("error.backup_dir_create").con("detalle", e))?;
     }
 
     let timestamp = std::time::SystemTime::now()
@@ -272,14 +275,14 @@ pub fn backup_world(server_dir: &Path, world_name: &str) -> Result<String, Strin
     let backup_filename = format!("{}_{}.zip", world_name, timestamp);
     let backup_path = backups_dir.join(&backup_filename);
 
-    let file =
-        fs::File::create(&backup_path).map_err(|e| format!("Error al crear archivo zip: {}", e))?;
+    let file = fs::File::create(&backup_path)
+        .map_err(|e| ErrorApp::new("error.zip_create").con("detalle", e))?;
 
     let walkdir = WalkDir::new(&world_path);
     let it = walkdir.into_iter();
 
     zip_dir(&mut it.filter_map(|e| e.ok()), server_dir, file)
-        .map_err(|e| format!("Error al comprimir el mundo: {}", e))?;
+        .map_err(|e| ErrorApp::new("error.world_compress").con("detalle", e))?;
 
     Ok(backup_path.to_string_lossy().to_string())
 }
@@ -287,7 +290,7 @@ pub fn backup_world(server_dir: &Path, world_name: &str) -> Result<String, Strin
 #[tauri::command]
 pub fn listar_mundos(
     state: tauri::State<crate::core::runtime::AppState>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     get_worlds(&path)
@@ -296,7 +299,7 @@ pub fn listar_mundos(
 #[tauri::command]
 pub fn obtener_mundo_activo(
     state: tauri::State<crate::core::runtime::AppState>,
-) -> Result<String, String> {
+) -> Result<String, ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     Ok(get_active_world(&path))
@@ -307,7 +310,7 @@ pub fn cambiar_mundo_activo(
     app_handle: tauri::AppHandle,
     state: tauri::State<crate::core::runtime::AppState>,
     mundo: String,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     set_active_world(&path, &mundo)?;
@@ -326,14 +329,16 @@ pub async fn respaldar_mundo(
     app_handle: tauri::AppHandle,
     state: tauri::State<'_, crate::core::runtime::AppState>,
     mundo: String,
-) -> Result<String, String> {
+) -> Result<String, ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
 
-    let _ = crate::core::events::emit_log(
+    let _ = crate::core::events::emit_log_i18n(
         &app_handle,
         crate::core::models::LogKind::System,
         format!("Creando respaldo del mundo `{}`...", mundo),
+        "terminal.world_backup_started",
+        Some(serde_json::json!({ "name": &mundo })),
     );
 
     let runtime = state.runtime.clone();
@@ -345,12 +350,14 @@ pub async fn respaldar_mundo(
         result
     })
     .await
-    .map_err(|e| format!("El respaldo se interrumpió: {e}"))??;
+    .map_err(|e| ErrorApp::new("error.backup_interrupted").con("detalle", e))??;
 
-    let _ = crate::core::events::emit_log(
+    let _ = crate::core::events::emit_log_i18n(
         &app_handle,
         crate::core::models::LogKind::System,
         format!("Respaldo creado en `{}`.", backup_path),
+        "terminal.world_backup_done",
+        Some(serde_json::json!({ "path": &backup_path })),
     );
     Ok(backup_path)
 }
@@ -360,7 +367,7 @@ pub fn borrar_mundo(
     app_handle: tauri::AppHandle,
     state: tauri::State<crate::core::runtime::AppState>,
     mundo: String,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     crate::core::runtime::ensure_server_is_idle(&state.runtime)?;
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
@@ -381,15 +388,17 @@ pub fn renombrar_mundo(
     state: tauri::State<crate::core::runtime::AppState>,
     old_name: String,
     new_name: String,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     crate::core::runtime::ensure_server_is_idle(&state.runtime)?;
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     rename_world(&path, &old_name, &new_name)?;
-    let _ = crate::core::events::emit_log(
+    let _ = crate::core::events::emit_log_i18n(
         &app_handle,
         crate::core::models::LogKind::System,
         format!("Mundo `{}` renombrado a `{}`.", old_name, new_name),
+        "terminal.world_renamed",
+        Some(serde_json::json!({ "old": &old_name, "name": &new_name })),
     );
     Ok(())
 }
@@ -399,7 +408,7 @@ pub fn crear_mundo_nuevo(
     app_handle: tauri::AppHandle,
     state: tauri::State<crate::core::runtime::AppState>,
     mundo: String,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     create_new_world(&path, &mundo)?;
@@ -419,22 +428,24 @@ pub async fn importar_mundo_zip(
     state: tauri::State<'_, crate::core::runtime::AppState>,
     zip_path: String,
     mundo: String,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     crate::core::runtime::ensure_server_is_idle(&state.runtime)?;
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
 
-    let _ = crate::core::events::emit_log(
+    let _ = crate::core::events::emit_log_i18n(
         &app_handle,
         crate::core::models::LogKind::System,
         format!("Importando mundo desde `{}`...", zip_path),
+        "terminal.world_importing",
+        Some(serde_json::json!({ "path": &zip_path })),
     );
 
     {
         let (zip_path, mundo) = (zip_path.clone(), mundo.clone());
         tauri::async_runtime::spawn_blocking(move || import_world_zip(&path, &zip_path, &mundo))
             .await
-            .map_err(|e| format!("La importación se interrumpió: {e}"))??;
+            .map_err(|e| ErrorApp::new("error.import_interrupted").con("detalle", e))??;
     }
 
     let _ = crate::core::events::emit_log_i18n(

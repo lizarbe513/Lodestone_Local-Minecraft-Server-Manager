@@ -1,20 +1,21 @@
+use crate::core::errores::ErrorApp;
 use crate::{
     core::constants::{SERVER_LOG_EVENT, SERVER_STATUS_EVENT},
     core::models::{LogKind, ServerLogPayload, ServerStatus, ServerStatusPayload},
 };
 use tauri::Emitter;
 
-pub fn emit_status(app_handle: &tauri::AppHandle, status: ServerStatus) -> Result<(), String> {
+pub fn emit_status(app_handle: &tauri::AppHandle, status: ServerStatus) -> Result<(), ErrorApp> {
     app_handle
         .emit(SERVER_STATUS_EVENT, ServerStatusPayload { status })
-        .map_err(|e| format!("No se pudo emitir el estado del servidor: {e}"))
+        .map_err(|e| ErrorApp::new("error.emit_status").con("detalle", e))
 }
 
 pub fn emit_log(
     app_handle: &tauri::AppHandle,
     kind: LogKind,
     message: impl Into<String>,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     app_handle
         .emit(
             SERVER_LOG_EVENT,
@@ -25,7 +26,7 @@ pub fn emit_log(
                 i18n_params: None,
             },
         )
-        .map_err(|e| format!("No se pudo emitir un log del servidor: {e}"))
+        .map_err(|e| ErrorApp::new("error.emit_log").con("detalle", e))
 }
 
 pub fn emit_log_i18n(
@@ -34,7 +35,7 @@ pub fn emit_log_i18n(
     fallback_message: impl Into<String>,
     i18n_key: impl Into<String>,
     i18n_params: Option<serde_json::Value>,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     app_handle
         .emit(
             SERVER_LOG_EVENT,
@@ -45,5 +46,5 @@ pub fn emit_log_i18n(
                 i18n_params,
             },
         )
-        .map_err(|e| format!("No se pudo emitir un log del servidor: {e}"))
+        .map_err(|e| ErrorApp::new("error.emit_log").con("detalle", e))
 }

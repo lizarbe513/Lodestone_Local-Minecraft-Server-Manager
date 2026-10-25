@@ -1,7 +1,26 @@
 import { globals } from "./state.js";
 import { t } from "../i18n/i18n.js";
 
-const { invoke } = window.__TAURI__.core;
+const tauriInvoke = window.__TAURI__.core.invoke;
+
+/**
+ * Llama a un comando del backend. Los errores de Rust llegan como `{ clave, datos }`
+ * (`core/errores.rs`); aquí se traducen al idioma activo, así quien llama recibe un texto.
+ */
+async function invoke(command, args) {
+  try {
+    return await tauriInvoke(command, args);
+  } catch (error) {
+    throw translateBackendError(error);
+  }
+}
+
+function translateBackendError(error) {
+  if (error && typeof error === "object" && typeof error.clave === "string") {
+    return t(error.clave, error.datos || {});
+  }
+  return error;
+}
 
 export async function getPaperDownloadUrl(version) {
   const res = await fetch(`https://fill.papermc.io/v3/projects/paper/versions/${version}`);
@@ -183,7 +202,6 @@ export async function fetchNeoForgeVersions() {
   return unique;
 }
 
-// Wrapper utility para invocar a tauri (opcional usar directamente invoke)
 const { open, ask } = window.__TAURI__.dialog;
 const { listen } = window.__TAURI__.event;
 export { invoke, open, ask, listen };

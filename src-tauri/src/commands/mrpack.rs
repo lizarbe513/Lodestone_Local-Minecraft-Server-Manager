@@ -1,3 +1,4 @@
+use crate::core::errores::ErrorApp;
 use sha1::Sha1;
 use sha2::{Digest, Sha512};
 use std::collections::HashMap;
@@ -16,17 +17,17 @@ const MRPACK_ALLOWED_HOSTS: &[&str] = &[
 
 /// Valida una ruta de `modrinth.index.json`: relativa y sin `..`, para que un modpack
 /// malicioso no pueda escribir fuera de la carpeta del servidor.
-fn validate_mrpack_path(path: &str) -> Result<PathBuf, String> {
+fn validate_mrpack_path(path: &str) -> Result<PathBuf, ErrorApp> {
     let mut clean = PathBuf::new();
     for component in Path::new(path).components() {
         match component {
             Component::Normal(part) => clean.push(part),
             Component::CurDir => {}
-            _ => return Err(format!("Ruta no permitida en el modpack: `{path}`")),
+            _ => return Err(ErrorApp::new("error.mrpack_path_forbidden").con("ruta", path)),
         }
     }
     if clean.as_os_str().is_empty() {
-        return Err("El modpack contiene un archivo sin ruta.".into());
+        return Err(ErrorApp::new("error.mrpack_empty_path"));
     }
     Ok(clean)
 }
@@ -43,19 +44,19 @@ fn is_allowed_mrpack_url(url: &str) -> bool {
 }
 
 /// Comprueba el contenido contra sha512 (preferido) o sha1 del índice del modpack.
-fn verify_mrpack_hash(bytes: &[u8], hashes: &HashMap<String, String>) -> Result<(), String> {
+fn verify_mrpack_hash(bytes: &[u8], hashes: &HashMap<String, String>) -> Result<(), ErrorApp> {
     let (expected, actual) = if let Some(expected) = hashes.get("sha512") {
         (expected, hex::encode(Sha512::digest(bytes)))
     } else if let Some(expected) = hashes.get("sha1") {
         (expected, hex::encode(Sha1::digest(bytes)))
     } else {
-        return Err("El modpack no indica el hash del archivo; no se puede verificar.".into());
+        return Err(ErrorApp::new("error.mrpack_no_hash"));
     };
 
     if expected.eq_ignore_ascii_case(&actual) {
         Ok(())
     } else {
-        Err("El archivo descargado no coincide con el hash del modpack.".into())
+        Err(ErrorApp::new("error.mrpack_hash_mismatch"))
     }
 }
 
@@ -66,55 +67,68 @@ pub async fn descargar_archivo_modpack(
     ruta: String,
     urls: Vec<String>,
     hashes: HashMap<String, String>,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let relative = validate_mrpack_path(&ruta)?;
     let destination = PathBuf::from(&session.server_dir).join(&relative);
 
-    let mut last_error = format!("Ninguna URL permitida para `{ruta}`.");
+    let mut last_error = ErrorApp::new("error.mrpack_no_allowed_url").con("ruta", &ruta);
     for url in urls.iter().filter(|url| is_allowed_mrpack_url(url)) {
         let response = match reqwest::get(url).await {
             Ok(response) if response.status().is_success() => response,
             Ok(response) => {
-                last_error = format!("Error {} al descargar {url}", response.status());
+                last_error = ErrorApp::new("error.download_http")
+                    .con("estado", response.status())
+                    .con("url", url);
                 continue;
             }
             Err(e) => {
-                last_error = format!("Error al descargar {url}: {e}");
+                last_error = ErrorApp::new("error.download_url")
+                    .con("url", url)
+                    .con("detalle", e);
                 continue;
             }
         };
 
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|e| format!("Error al descargar {url}: {e}"))?;
+        let bytes = response.bytes().await.map_err(|e| {
+            ErrorApp::new("error.download_url")
+                .con("url", url)
+                .con("detalle", e)
+        })?;
         verify_mrpack_hash(&bytes, &hashes)?;
 
         if let Some(parent) = destination.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("Error creando carpeta para `{ruta}`: {e}"))?;
+            fs::create_dir_all(parent).map_err(|e| {
+                ErrorApp::new("error.dir_create_for")
+                    .con("ruta", &ruta)
+                    .con("detalle", e)
+            })?;
         }
-        return fs::write(&destination, &bytes)
-            .map_err(|e| format!("Error guardando `{ruta}`: {e}"));
+        return fs::write(&destination, &bytes).map_err(|e| {
+            ErrorApp::new("error.save_path")
+                .con("ruta", &ruta)
+                .con("detalle", e)
+        });
     }
 
     Err(last_error)
 }
 
 #[tauri::command]
-pub fn parse_mrpack(path: String) -> Result<String, String> {
-    let file = fs::File::open(&path).map_err(|e| format!("Error abriendo mrpack: {e}"))?;
-    let mut archive = ZipArchive::new(file).map_err(|e| format!("Error leyendo zip: {e}"))?;
+pub fn parse_mrpack(path: String) -> Result<String, ErrorApp> {
+    let file =
+        fs::File::open(&path).map_err(|e| ErrorApp::new("error.mrpack_open").con("detalle", e))?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|e| ErrorApp::new("error.zip_read").con("detalle", e))?;
 
     let mut index_file = archive
         .by_name("modrinth.index.json")
-        .map_err(|e| format!("No se encontró modrinth.index.json: {e}"))?;
+        .map_err(|e| ErrorApp::new("error.mrpack_no_index").con("detalle", e))?;
 
     let mut content = String::new();
     index_file
         .read_to_string(&mut content)
-        .map_err(|e| format!("Error leyendo modrinth.index.json: {e}"))?;
+        .map_err(|e| ErrorApp::new("error.mrpack_index_read").con("detalle", e))?;
 
     Ok(content)
 }
@@ -123,7 +137,7 @@ pub fn parse_mrpack(path: String) -> Result<String, String> {
 /// elegida por el frontend.
 fn active_server_dir(
     state: &tauri::State<'_, crate::core::runtime::AppState>,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     Ok(PathBuf::from(session.server_dir))
 }
@@ -132,21 +146,25 @@ fn active_server_dir(
 pub async fn extract_mrpack_overrides(
     state: tauri::State<'_, crate::core::runtime::AppState>,
     path: String,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     let dest_dir = active_server_dir(&state)?;
     tauri::async_runtime::spawn_blocking(move || extract_overrides(&path, &dest_dir))
         .await
-        .map_err(|e| format!("La extracción se interrumpió: {e}"))?
+        .map_err(|e| ErrorApp::new("error.extract_interrupted").con("detalle", e))?
 }
 
-fn extract_overrides(path: &str, dest_path: &Path) -> Result<(), String> {
-    let file = fs::File::open(path).map_err(|e| format!("Error abriendo mrpack: {e}"))?;
-    let mut archive = ZipArchive::new(file).map_err(|e| format!("Error leyendo zip: {e}"))?;
+fn extract_overrides(path: &str, dest_path: &Path) -> Result<(), ErrorApp> {
+    let file =
+        fs::File::open(path).map_err(|e| ErrorApp::new("error.mrpack_open").con("detalle", e))?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|e| ErrorApp::new("error.zip_read").con("detalle", e))?;
 
     for i in 0..archive.len() {
-        let mut file = archive
-            .by_index(i)
-            .map_err(|e| format!("Error leyendo archivo {i} en zip: {e}"))?;
+        let mut file = archive.by_index(i).map_err(|e| {
+            ErrorApp::new("error.zip_entry_read")
+                .con("entrada", i)
+                .con("detalle", e)
+        })?;
 
         let enclosed = match file.enclosed_name() {
             Some(p) => p,
@@ -173,20 +191,31 @@ fn extract_overrides(path: &str, dest_path: &Path) -> Result<(), String> {
         }
 
         if file.is_dir() {
-            fs::create_dir_all(&outpath)
-                .map_err(|e| format!("Error creando carpeta {:?}: {e}", outpath))?;
+            fs::create_dir_all(&outpath).map_err(|e| {
+                ErrorApp::new("error.dir_create")
+                    .con("ruta", format!("{:?}", outpath))
+                    .con("detalle", e)
+            })?;
         } else {
             if let Some(p) = outpath.parent() {
                 if !p.exists() {
                     fs::create_dir_all(p).map_err(|e| {
-                        format!("Error creando carpetas padre para {:?}: {e}", outpath)
+                        ErrorApp::new("error.parent_dir_create")
+                            .con("ruta", format!("{:?}", outpath))
+                            .con("detalle", e)
                     })?;
                 }
             }
-            let mut outfile = fs::File::create(&outpath)
-                .map_err(|e| format!("Error creando archivo {:?}: {e}", outpath))?;
-            std::io::copy(&mut file, &mut outfile)
-                .map_err(|e| format!("Error copiando contenido a {:?}: {e}", outpath))?;
+            let mut outfile = fs::File::create(&outpath).map_err(|e| {
+                ErrorApp::new("error.file_create")
+                    .con("ruta", format!("{:?}", outpath))
+                    .con("detalle", e)
+            })?;
+            std::io::copy(&mut file, &mut outfile).map_err(|e| {
+                ErrorApp::new("error.file_write_content")
+                    .con("ruta", format!("{:?}", outpath))
+                    .con("detalle", e)
+            })?;
         }
     }
 
@@ -197,21 +226,25 @@ fn extract_overrides(path: &str, dest_path: &Path) -> Result<(), String> {
 pub async fn extraer_zip(
     state: tauri::State<'_, crate::core::runtime::AppState>,
     path: String,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     let dest_dir = active_server_dir(&state)?;
     tauri::async_runtime::spawn_blocking(move || extract_zip(&path, &dest_dir))
         .await
-        .map_err(|e| format!("La extracción se interrumpió: {e}"))?
+        .map_err(|e| ErrorApp::new("error.extract_interrupted").con("detalle", e))?
 }
 
-fn extract_zip(path: &str, dest_path: &Path) -> Result<(), String> {
-    let file = fs::File::open(path).map_err(|e| format!("Error abriendo zip: {e}"))?;
-    let mut archive = ZipArchive::new(file).map_err(|e| format!("Error leyendo zip: {e}"))?;
+fn extract_zip(path: &str, dest_path: &Path) -> Result<(), ErrorApp> {
+    let file =
+        fs::File::open(path).map_err(|e| ErrorApp::new("error.zip_open").con("detalle", e))?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|e| ErrorApp::new("error.zip_read").con("detalle", e))?;
 
     for i in 0..archive.len() {
-        let mut file = archive
-            .by_index(i)
-            .map_err(|e| format!("Error leyendo archivo {i} en zip: {e}"))?;
+        let mut file = archive.by_index(i).map_err(|e| {
+            ErrorApp::new("error.zip_entry_read")
+                .con("entrada", i)
+                .con("detalle", e)
+        })?;
 
         let enclosed = match file.enclosed_name() {
             Some(p) => p,
@@ -224,20 +257,31 @@ fn extract_zip(path: &str, dest_path: &Path) -> Result<(), String> {
         }
 
         if file.is_dir() {
-            fs::create_dir_all(&outpath)
-                .map_err(|e| format!("Error creando carpeta {:?}: {e}", outpath))?;
+            fs::create_dir_all(&outpath).map_err(|e| {
+                ErrorApp::new("error.dir_create")
+                    .con("ruta", format!("{:?}", outpath))
+                    .con("detalle", e)
+            })?;
         } else {
             if let Some(p) = outpath.parent() {
                 if !p.exists() {
                     fs::create_dir_all(p).map_err(|e| {
-                        format!("Error creando carpetas padre para {:?}: {e}", outpath)
+                        ErrorApp::new("error.parent_dir_create")
+                            .con("ruta", format!("{:?}", outpath))
+                            .con("detalle", e)
                     })?;
                 }
             }
-            let mut outfile = fs::File::create(&outpath)
-                .map_err(|e| format!("Error creando archivo {:?}: {e}", outpath))?;
-            std::io::copy(&mut file, &mut outfile)
-                .map_err(|e| format!("Error copiando contenido a {:?}: {e}", outpath))?;
+            let mut outfile = fs::File::create(&outpath).map_err(|e| {
+                ErrorApp::new("error.file_create")
+                    .con("ruta", format!("{:?}", outpath))
+                    .con("detalle", e)
+            })?;
+            std::io::copy(&mut file, &mut outfile).map_err(|e| {
+                ErrorApp::new("error.file_write_content")
+                    .con("ruta", format!("{:?}", outpath))
+                    .con("detalle", e)
+            })?;
         }
     }
 

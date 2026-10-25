@@ -1,4 +1,5 @@
 use crate::commands::server_files::validate_plain_name;
+use crate::core::errores::ErrorApp;
 use crate::core::models::ExtensionInfo;
 use std::fs;
 use std::io::Read;
@@ -7,16 +8,16 @@ use std::path::PathBuf;
 use zip::ZipArchive;
 
 /// Carpeta de cada tipo de extensión; los datapacks viven en el mundo activo.
-fn extension_dir(server_dir: &Path, extension_type: &str) -> Result<PathBuf, String> {
+fn extension_dir(server_dir: &Path, extension_type: &str) -> Result<PathBuf, ErrorApp> {
     match extension_type {
         "plugin" => Ok(server_dir.join("plugins")),
         "mod" => Ok(server_dir.join("mods")),
         "datapack" => {
             let active_world = crate::commands::worlds::get_active_world(server_dir);
-            let world = validate_plain_name(&active_world, "mundo")?;
+            let world = validate_plain_name(&active_world)?;
             Ok(server_dir.join(world).join("datapacks"))
         }
-        other => Err(format!("Tipo de extensión desconocido: `{other}`")),
+        other => Err(ErrorApp::new("error.ext_unknown_type").con("tipo", other)),
     }
 }
 
@@ -343,7 +344,7 @@ fn is_extension_file(path: &Path, valid_ext: &str) -> bool {
     false
 }
 
-pub fn get_extensions(server_dir: &Path) -> Result<Vec<ExtensionInfo>, String> {
+pub fn get_extensions(server_dir: &Path) -> Result<Vec<ExtensionInfo>, ErrorApp> {
     let mut extensions = Vec::new();
 
     // 1. Plugins
@@ -406,26 +407,26 @@ pub fn toggle_extension(
     server_dir: &Path,
     file_name: &str,
     extension_type: &str,
-) -> Result<bool, String> {
-    let file_name = validate_plain_name(file_name, "extensión")?;
+) -> Result<bool, ErrorApp> {
+    let file_name = validate_plain_name(file_name)?;
     let folder_path = extension_dir(server_dir, extension_type)?;
 
     let file_path = folder_path.join(file_name);
     if !file_path.exists() {
-        return Err("El archivo de la extensión no existe.".to_string());
+        return Err(ErrorApp::new("error.ext_not_found"));
     }
 
     if file_name.ends_with(".disabled") {
         let new_file_name = file_name.strip_suffix(".disabled").unwrap();
         let new_path = folder_path.join(new_file_name);
         fs::rename(&file_path, &new_path)
-            .map_err(|e| format!("Error al activar la extensión: {}", e))?;
+            .map_err(|e| ErrorApp::new("error.ext_enable").con("detalle", e))?;
         Ok(true)
     } else {
         let new_file_name = format!("{}.disabled", file_name);
         let new_path = folder_path.join(new_file_name);
         fs::rename(&file_path, &new_path)
-            .map_err(|e| format!("Error al desactivar la extensión: {}", e))?;
+            .map_err(|e| ErrorApp::new("error.ext_disable").con("detalle", e))?;
         Ok(false)
     }
 }
@@ -434,19 +435,19 @@ pub fn delete_extension(
     server_dir: &Path,
     file_name: &str,
     extension_type: &str,
-) -> Result<(), String> {
-    let file_name = validate_plain_name(file_name, "extensión")?;
+) -> Result<(), ErrorApp> {
+    let file_name = validate_plain_name(file_name)?;
     let path = extension_dir(server_dir, extension_type)?.join(file_name);
 
     if path.exists() {
         if path.is_dir() {
             fs::remove_dir_all(path)
-                .map_err(|e| format!("Error al eliminar la carpeta del datapack: {}", e))
+                .map_err(|e| ErrorApp::new("error.datapack_delete").con("detalle", e))
         } else {
-            fs::remove_file(path).map_err(|e| format!("Error al eliminar el archivo: {}", e))
+            fs::remove_file(path).map_err(|e| ErrorApp::new("error.file_delete").con("detalle", e))
         }
     } else {
-        Err("El archivo de la extensión no existe.".to_string())
+        Err(ErrorApp::new("error.ext_not_found"))
     }
 }
 
@@ -455,31 +456,28 @@ pub async fn install_extension(
     download_url: &str,
     file_name: &str,
     extension_type: &str,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     // El nombre llega de la API remota (Modrinth/CurseForge): no se confía en él.
-    let file_name = validate_plain_name(file_name, "extensión")?;
+    let file_name = validate_plain_name(file_name)?;
     let dest_dir = extension_dir(server_dir, extension_type)?;
 
     fs::create_dir_all(&dest_dir)
-        .map_err(|e| format!("Error al crear la carpeta de destino: {}", e))?;
+        .map_err(|e| ErrorApp::new("error.dest_dir_create").con("detalle", e))?;
     let dest_path = dest_dir.join(file_name);
 
     let response = reqwest::get(download_url)
         .await
-        .map_err(|e| format!("Error al conectar con el servidor de descarga: {}", e))?;
+        .map_err(|e| ErrorApp::new("error.download_connect").con("detalle", e))?;
 
     if !response.status().is_success() {
-        return Err(format!(
-            "El servidor devolvió un error: {}",
-            response.status()
-        ));
+        return Err(ErrorApp::new("error.download_status").con("estado", response.status()));
     }
 
     let bytes = response
         .bytes()
         .await
-        .map_err(|e| format!("Error al descargar bytes: {}", e))?;
-    fs::write(dest_path, bytes).map_err(|e| format!("Error al guardar el archivo: {}", e))?;
+        .map_err(|e| ErrorApp::new("error.download_bytes").con("detalle", e))?;
+    fs::write(dest_path, bytes).map_err(|e| ErrorApp::new("error.file_save").con("detalle", e))?;
 
     Ok(())
 }
@@ -559,15 +557,15 @@ pub fn import_local_extensions(
     server_dir: &Path,
     file_paths: Vec<String>,
     extension_type: &str,
-) -> Result<usize, String> {
+) -> Result<usize, ErrorApp> {
     if file_paths.is_empty() {
-        return Err("No se seleccionaron archivos para importar.".to_string());
+        return Err(ErrorApp::new("error.import_no_files"));
     }
 
     let dest_dir = extension_dir(server_dir, extension_type)?;
 
     fs::create_dir_all(&dest_dir)
-        .map_err(|e| format!("Error al crear la carpeta de destino: {}", e))?;
+        .map_err(|e| ErrorApp::new("error.dest_dir_create").con("detalle", e))?;
 
     let mut imported_count = 0;
     for file_path_str in file_paths {
@@ -582,8 +580,11 @@ pub fn import_local_extensions(
         };
 
         let target_path = dest_dir.join(file_name);
-        fs::copy(src_path, &target_path)
-            .map_err(|e| format!("Error copiando {:?}: {}", file_name, e))?;
+        fs::copy(src_path, &target_path).map_err(|e| {
+            ErrorApp::new("error.file_copy")
+                .con("archivo", format!("{:?}", file_name))
+                .con("detalle", e)
+        })?;
         imported_count += 1;
     }
 
@@ -595,26 +596,26 @@ pub async fn importar_extensiones_locales(
     state: tauri::State<'_, crate::core::runtime::AppState>,
     file_paths: Vec<String>,
     extension_type: String,
-) -> Result<usize, String> {
+) -> Result<usize, ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     tauri::async_runtime::spawn_blocking(move || {
         import_local_extensions(&path, file_paths, &extension_type)
     })
     .await
-    .map_err(|e| format!("La importación se interrumpió: {e}"))?
+    .map_err(|e| ErrorApp::new("error.import_interrupted").con("detalle", e))?
 }
 
 #[tauri::command]
 pub async fn listar_extensiones(
     state: tauri::State<'_, crate::core::runtime::AppState>,
-) -> Result<Vec<ExtensionInfo>, String> {
+) -> Result<Vec<ExtensionInfo>, ErrorApp> {
     // Abre cada .jar para leer sus metadatos: con muchos mods tarda.
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     tauri::async_runtime::spawn_blocking(move || get_extensions(&path))
         .await
-        .map_err(|e| format!("No se pudieron listar las extensiones: {e}"))?
+        .map_err(|e| ErrorApp::new("error.ext_list").con("detalle", e))?
 }
 
 #[tauri::command]
@@ -622,7 +623,7 @@ pub fn alternar_extension(
     state: tauri::State<crate::core::runtime::AppState>,
     file_name: String,
     extension_type: String,
-) -> Result<bool, String> {
+) -> Result<bool, ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     toggle_extension(&path, &file_name, &extension_type)
@@ -633,7 +634,7 @@ pub fn eliminar_extension(
     state: tauri::State<crate::core::runtime::AppState>,
     file_name: String,
     extension_type: String,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     delete_extension(&path, &file_name, &extension_type)
@@ -645,7 +646,7 @@ pub async fn instalar_extension(
     download_url: String,
     file_name: String,
     extension_type: String,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     install_extension(&path, &download_url, &file_name, &extension_type).await
@@ -654,7 +655,7 @@ pub async fn instalar_extension(
 #[tauri::command]
 pub async fn detectar_motor_servidor(
     state: tauri::State<'_, crate::core::runtime::AppState>,
-) -> Result<String, String> {
+) -> Result<String, ErrorApp> {
     // Puede recorrer todas las entradas del .jar del servidor.
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
@@ -662,20 +663,20 @@ pub async fn detectar_motor_servidor(
         detect_server_engine(&path, &session.jar_file_name)
     })
     .await
-    .map_err(|e| format!("No se pudo detectar el motor del servidor: {e}"))
+    .map_err(|e| ErrorApp::new("error.engine_detect").con("detalle", e))
 }
 
 #[tauri::command]
 pub async fn detectar_version_minecraft(
     state: tauri::State<'_, crate::core::runtime::AppState>,
-) -> Result<String, String> {
+) -> Result<String, ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = std::path::PathBuf::from(&session.server_dir);
     tauri::async_runtime::spawn_blocking(move || {
         detect_minecraft_version(&path, &session.jar_file_name)
     })
     .await
-    .map_err(|e| format!("No se pudo detectar la versión de Minecraft: {e}"))
+    .map_err(|e| ErrorApp::new("error.mc_version_detect").con("detalle", e))
 }
 
 const CLIENT_ONLY_MOD_PATTERNS: &[&str] = &[
@@ -714,14 +715,15 @@ const CLIENT_ONLY_MOD_PATTERNS: &[&str] = &[
 #[tauri::command]
 pub fn deshabilitar_mods_cliente_en_ruta(
     state: tauri::State<crate::core::runtime::AppState>,
-) -> Result<usize, String> {
+) -> Result<usize, ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let mods_path = std::path::Path::new(&session.server_dir).join("mods");
     if !mods_path.is_dir() {
         return Ok(0);
     }
 
-    let entries = fs::read_dir(&mods_path).map_err(|e| format!("Error leyendo mods: {e}"))?;
+    let entries =
+        fs::read_dir(&mods_path).map_err(|e| ErrorApp::new("error.mods_read").con("detalle", e))?;
     let mut count = 0;
 
     for entry in entries.flatten() {

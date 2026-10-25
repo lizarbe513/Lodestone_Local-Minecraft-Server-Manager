@@ -1,3 +1,4 @@
+use crate::core::errores::ErrorApp;
 use crate::{core::constants::EULA_FILE_NAME, core::models::ServerSession};
 use std::{
     fs,
@@ -81,7 +82,7 @@ pub fn is_forge_server(session: &ServerSession, server_dir: &Path) -> bool {
         || server_dir.join("user_jvm_args.txt").is_file()
 }
 
-pub fn write_start_script(session: &ServerSession) -> Result<PathBuf, String> {
+pub fn write_start_script(session: &ServerSession) -> Result<PathBuf, ErrorApp> {
     let server_dir = PathBuf::from(&session.server_dir);
     let script_name = if cfg!(windows) {
         start_script_name_for_platform("windows")
@@ -99,26 +100,29 @@ pub fn write_start_script(session: &ServerSession) -> Result<PathBuf, String> {
     let content = generator.generate(session);
 
     fs::write(&script_path, content)
-        .map_err(|e| format!("No se pudo crear el script de arranque: {e}"))?;
+        .map_err(|e| ErrorApp::new("error.start_script_create").con("detalle", e))?;
 
     #[cfg(unix)]
     {
         let mut permissions = fs::metadata(&script_path)
-            .map_err(|e| format!("No se pudo leer los permisos del script: {e}"))?
+            .map_err(|e| ErrorApp::new("error.start_script_perms_read").con("detalle", e))?
             .permissions();
         permissions.set_mode(0o755);
         fs::set_permissions(&script_path, permissions)
-            .map_err(|e| format!("No se pudieron aplicar permisos de ejecución: {e}"))?;
+            .map_err(|e| ErrorApp::new("error.start_script_perms_set").con("detalle", e))?;
     }
 
     Ok(script_path)
 }
 
-pub fn ensure_eula_accepted(server_dir: &Path) -> Result<(), String> {
+pub fn ensure_eula_accepted(server_dir: &Path) -> Result<(), ErrorApp> {
     let eula_path = server_dir.join(EULA_FILE_NAME);
     let content = if eula_path.exists() {
-        fs::read_to_string(&eula_path)
-            .map_err(|e| format!("No se pudo leer `{EULA_FILE_NAME}`: {e}"))?
+        fs::read_to_string(&eula_path).map_err(|e| {
+            ErrorApp::new("error.named_file_read")
+                .con("archivo", EULA_FILE_NAME)
+                .con("detalle", e)
+        })?
     } else {
         String::new()
     };
@@ -133,8 +137,11 @@ pub fn ensure_eula_accepted(server_dir: &Path) -> Result<(), String> {
         format!("{content}\neula=true\n")
     };
 
-    fs::write(&eula_path, new_content)
-        .map_err(|e| format!("No se pudo actualizar `{EULA_FILE_NAME}`: {e}"))
+    fs::write(&eula_path, new_content).map_err(|e| {
+        ErrorApp::new("error.named_file_update")
+            .con("archivo", EULA_FILE_NAME)
+            .con("detalle", e)
+    })
 }
 
 pub fn eula_needs_acceptance(server_dir: &Path) -> bool {
@@ -259,7 +266,7 @@ pub async fn obtener_eula_texto_backend(server_dir: &Path) -> String {
 /// Valida un nombre simple (mundo, backup, extensión) que se une a una carpeta del servidor:
 /// un único componente, sin separadores, sin `.`/`..` y sin caracteres de control (que
 /// permitirían inyectar líneas en `server.properties`).
-pub fn validate_plain_name<'a>(name: &'a str, what: &str) -> Result<&'a str, String> {
+pub fn validate_plain_name(name: &str) -> Result<&str, ErrorApp> {
     let trimmed = name.trim();
     let invalid = trimmed.is_empty()
         || trimmed == "."
@@ -267,7 +274,7 @@ pub fn validate_plain_name<'a>(name: &'a str, what: &str) -> Result<&'a str, Str
         || trimmed.contains(['/', '\\'])
         || trimmed.chars().any(char::is_control);
     if invalid {
-        return Err(format!("Nombre de {what} inválido: `{name}`"));
+        return Err(ErrorApp::new("error.invalid_name").con("nombre", name));
     }
     Ok(trimmed)
 }
@@ -275,28 +282,25 @@ pub fn validate_plain_name<'a>(name: &'a str, what: &str) -> Result<&'a str, Str
 pub fn sanitize_server_file_path(
     server_dir: &Path,
     relative_path: &str,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, ErrorApp> {
     let clean = relative_path
         .trim()
         .trim_start_matches('/')
         .trim_start_matches('\\');
     if clean.contains("..") {
-        return Err("Ruta de archivo inválida: No se permite '..'.".into());
+        return Err(ErrorApp::new("error.path_parent_forbidden"));
     }
     let target = server_dir.join(clean);
 
     if target.exists() {
         let canonical_base = server_dir
             .canonicalize()
-            .map_err(|_| "Carpeta del servidor no encontrada.".to_string())?;
+            .map_err(|_| ErrorApp::new("error.server_dir_not_found"))?;
         let canonical_target = target
             .canonicalize()
-            .map_err(|e| format!("Error resolviendo ruta: {e}"))?;
+            .map_err(|e| ErrorApp::new("error.path_resolve").con("detalle", e))?;
         if !canonical_target.starts_with(&canonical_base) {
-            return Err(
-                "Acceso denegado: El archivo se encuentra fuera del directorio del servidor."
-                    .into(),
-            );
+            return Err(ErrorApp::new("error.path_outside_server"));
         }
         Ok(canonical_target)
     } else {
@@ -304,14 +308,12 @@ pub fn sanitize_server_file_path(
             if parent.exists() {
                 let canonical_base = server_dir
                     .canonicalize()
-                    .map_err(|_| "Carpeta del servidor no encontrada.".to_string())?;
+                    .map_err(|_| ErrorApp::new("error.server_dir_not_found"))?;
                 let canonical_parent = parent
                     .canonicalize()
-                    .map_err(|e| format!("Error resolviendo carpeta: {e}"))?;
+                    .map_err(|e| ErrorApp::new("error.path_resolve").con("detalle", e))?;
                 if !canonical_parent.starts_with(&canonical_base) {
-                    return Err(
-                        "Acceso denegado: La carpeta destino está fuera del servidor.".into(),
-                    );
+                    return Err(ErrorApp::new("error.path_outside_server"));
                 }
             }
         }
@@ -323,7 +325,7 @@ pub fn sanitize_server_file_path(
 pub fn aceptar_eula_y_reiniciar(
     app_handle: tauri::AppHandle,
     state: tauri::State<crate::core::runtime::AppState>,
-) -> Result<crate::core::models::AppSnapshot, String> {
+) -> Result<crate::core::models::AppSnapshot, ErrorApp> {
     let session = crate::core::runtime::pending_eula_session(&state.runtime)?;
     let session_dir = PathBuf::from(&session.server_dir);
 
@@ -340,25 +342,29 @@ pub fn aceptar_eula_y_reiniciar(
         runtime_guard.status = crate::core::models::ServerStatus::Starting;
         runtime_guard.eula_pending = false;
 
-        let _ = crate::core::events::emit_log(
+        let _ = crate::core::events::emit_log_i18n(
             &app_handle,
             crate::core::models::LogKind::System,
             "EULA aceptado interactivamente. Continuando arranque del servidor...",
+            "terminal.eula_accepted_interactive",
+            None,
         );
 
         return Ok(crate::core::runtime::build_snapshot(&runtime_guard));
     }
 
-    let _ = crate::core::events::emit_log(
+    let _ = crate::core::events::emit_log_i18n(
         &app_handle,
         crate::core::models::LogKind::System,
         "EULA aceptado. Servidor listo para iniciarse.",
+        "terminal.eula_accepted",
+        None,
     );
 
     let mut runtime_guard = state
         .runtime
         .lock()
-        .map_err(|_| "No se pudo leer el estado actualizado.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
 
     runtime_guard.status = crate::core::models::ServerStatus::Offline;
     runtime_guard.eula_pending = false;
@@ -369,7 +375,7 @@ pub fn aceptar_eula_y_reiniciar(
 #[tauri::command]
 pub async fn obtener_eula_texto(
     state: tauri::State<'_, crate::core::runtime::AppState>,
-) -> Result<String, String> {
+) -> Result<String, ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let session_dir = PathBuf::from(&session.server_dir);
     Ok(obtener_eula_texto_backend(&session_dir).await)
@@ -378,12 +384,12 @@ pub async fn obtener_eula_texto(
 #[tauri::command]
 pub fn leer_server_properties(
     state: tauri::State<crate::core::runtime::AppState>,
-) -> Result<String, String> {
+) -> Result<String, ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = PathBuf::from(&session.server_dir).join("server.properties");
     if path.exists() {
         std::fs::read_to_string(path)
-            .map_err(|e| format!("No se pudo leer server.properties: {}", e))
+            .map_err(|e| ErrorApp::new("error.properties_read").con("detalle", e))
     } else {
         Ok(String::new())
     }
@@ -393,23 +399,27 @@ pub fn leer_server_properties(
 pub fn guardar_server_properties(
     state: tauri::State<crate::core::runtime::AppState>,
     contenido: String,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let path = PathBuf::from(&session.server_dir).join("server.properties");
     std::fs::write(path, contenido)
-        .map_err(|e| format!("No se pudo guardar server.properties: {}", e))
+        .map_err(|e| ErrorApp::new("error.properties_save").con("detalle", e))
 }
 
 #[tauri::command]
 pub fn leer_archivo_servidor(
     state: tauri::State<crate::core::runtime::AppState>,
     archivo: String,
-) -> Result<String, String> {
+) -> Result<String, ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let server_dir = PathBuf::from(&session.server_dir);
     let path = sanitize_server_file_path(&server_dir, &archivo)?;
     if path.exists() {
-        std::fs::read_to_string(path).map_err(|e| format!("No se pudo leer {}: {}", archivo, e))
+        std::fs::read_to_string(path).map_err(|e| {
+            ErrorApp::new("error.named_file_read")
+                .con("archivo", archivo)
+                .con("detalle", e)
+        })
     } else {
         Ok(String::new())
     }
@@ -420,11 +430,15 @@ pub fn guardar_archivo_servidor(
     state: tauri::State<crate::core::runtime::AppState>,
     archivo: String,
     contenido: String,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     let session = crate::core::runtime::current_session(&state.runtime)?;
     let server_dir = PathBuf::from(&session.server_dir);
     let path = sanitize_server_file_path(&server_dir, &archivo)?;
-    std::fs::write(path, contenido).map_err(|e| format!("No se pudo guardar {}: {}", archivo, e))
+    std::fs::write(path, contenido).map_err(|e| {
+        ErrorApp::new("error.named_file_save")
+            .con("archivo", archivo)
+            .con("detalle", e)
+    })
 }
 
 #[cfg(test)]

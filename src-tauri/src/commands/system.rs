@@ -1,28 +1,29 @@
+use crate::core::errores::ErrorApp;
 use crate::core::models::ServerStatsPayload;
 use crate::core::runtime::{current_session, send_console_command, stop_server, AppState};
 use std::path::PathBuf;
 
 #[tauri::command]
-pub fn enviar_comando(comando: String, state: tauri::State<AppState>) -> Result<(), String> {
+pub fn enviar_comando(comando: String, state: tauri::State<AppState>) -> Result<(), ErrorApp> {
     send_console_command(&state.runtime, &comando)
 }
 
 #[tauri::command]
-pub fn detener_servidor(state: tauri::State<AppState>) -> Result<(), String> {
+pub fn detener_servidor(state: tauri::State<AppState>) -> Result<(), ErrorApp> {
     stop_server(&state.runtime)
 }
 
 #[tauri::command]
 pub async fn obtener_estadisticas_servidor(
     state: tauri::State<'_, AppState>,
-) -> Result<ServerStatsPayload, String> {
+) -> Result<ServerStatsPayload, ErrorApp> {
     // Se llama cada 2 s y recorre la lista de procesos: fuera del hilo de la ventana.
     let runtime = state.runtime.clone();
     let (cpu, ram_bytes) = tauri::async_runtime::spawn_blocking(move || {
         crate::core::runtime::get_server_stats(&runtime)
     })
     .await
-    .map_err(|e| format!("No se pudieron leer las estadísticas: {e}"))?;
+    .map_err(|e| ErrorApp::new("error.stats_read").con("detalle", e))?;
     Ok(ServerStatsPayload {
         cpu,
         ram_mb: ram_bytes / 1024 / 1024,
@@ -30,45 +31,45 @@ pub async fn obtener_estadisticas_servidor(
 }
 
 #[tauri::command]
-pub fn abrir_carpeta_servidor(state: tauri::State<AppState>) -> Result<(), String> {
+pub fn abrir_carpeta_servidor(state: tauri::State<AppState>) -> Result<(), ErrorApp> {
     let session = current_session(&state.runtime)?;
     let path = PathBuf::from(&session.server_dir);
     if !path.is_dir() {
-        return Err("La carpeta del servidor no existe o no es válida.".into());
+        return Err(ErrorApp::new("error.server_dir_invalid"));
     }
     abrir_carpeta_en_sistema(&path)
 }
 
 #[tauri::command]
-pub fn abrir_carpeta_por_ruta(ruta: String) -> Result<(), String> {
+pub fn abrir_carpeta_por_ruta(ruta: String) -> Result<(), ErrorApp> {
     let path = PathBuf::from(&ruta);
     if !path.is_dir() {
-        return Err("La carpeta no existe o no es válida.".into());
+        return Err(ErrorApp::new("error.dir_invalid"));
     }
     abrir_carpeta_en_sistema(&path)
 }
 
-fn abrir_carpeta_en_sistema(path: &PathBuf) -> Result<(), String> {
+fn abrir_carpeta_en_sistema(path: &PathBuf) -> Result<(), ErrorApp> {
     #[cfg(target_os = "windows")]
     {
         std::process::Command::new("explorer")
             .arg(path)
             .spawn()
-            .map_err(|e| format!("No se pudo abrir la carpeta en Windows: {}", e))?;
+            .map_err(|e| ErrorApp::new("error.dir_open").con("detalle", e))?;
     }
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
             .arg(path)
             .spawn()
-            .map_err(|e| format!("No se pudo abrir la carpeta en macOS: {}", e))?;
+            .map_err(|e| ErrorApp::new("error.dir_open").con("detalle", e))?;
     }
     #[cfg(target_os = "linux")]
     {
         std::process::Command::new("xdg-open")
             .arg(path)
             .spawn()
-            .map_err(|e| format!("No se pudo abrir la carpeta en Linux: {}", e))?;
+            .map_err(|e| ErrorApp::new("error.dir_open").con("detalle", e))?;
     }
     Ok(())
 }
@@ -124,7 +125,7 @@ pub fn salir_aplicacion(app_handle: tauri::AppHandle) {
 pub fn forzar_detencion_servidor(
     app_handle: tauri::AppHandle,
     state: tauri::State<AppState>,
-) -> Result<(), String> {
+) -> Result<(), ErrorApp> {
     crate::core::runtime::kill_server_tree(&state.runtime)?;
     let _ = crate::core::events::emit_log_i18n(
         &app_handle,
@@ -144,11 +145,11 @@ pub async fn descargar_servidor_jar(
     url: String,
     carpeta: String,
     nombre: String,
-) -> Result<String, String> {
-    let nombre = crate::commands::server_files::validate_plain_name(&nombre, "archivo")?;
+) -> Result<String, ErrorApp> {
+    let nombre = crate::commands::server_files::validate_plain_name(&nombre)?;
     let carpeta = PathBuf::from(carpeta.trim());
     if !carpeta.is_dir() {
-        return Err("La carpeta de destino no existe.".into());
+        return Err(ErrorApp::new("error.dest_dir_missing"));
     }
     let path = carpeta.join(nombre);
 
@@ -157,30 +158,35 @@ pub async fn descargar_servidor_jar(
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
         .collect();
-    let mut last_error = "No se proporcionaron URLs válidas.".to_string();
+    let mut last_error = ErrorApp::new("error.no_valid_urls");
 
     for current_url in urls {
         if !current_url.starts_with("https://") {
-            last_error = format!("Solo se permiten descargas por HTTPS: {}", current_url);
+            last_error = ErrorApp::new("error.https_only").con("url", current_url);
             continue;
         }
         match reqwest::get(current_url).await {
             Ok(response) if response.status().is_success() => {
-                let bytes = response
-                    .bytes()
-                    .await
-                    .map_err(|e| format!("Error al descargar bytes de {}: {}", current_url, e))?;
+                let bytes = response.bytes().await.map_err(|e| {
+                    ErrorApp::new("error.download_url")
+                        .con("url", current_url)
+                        .con("detalle", e)
+                })?;
 
                 std::fs::write(&path, &bytes)
-                    .map_err(|e| format!("Error guardando archivo: {}", e))?;
+                    .map_err(|e| ErrorApp::new("error.file_save").con("detalle", e))?;
 
                 return Ok(path.to_string_lossy().to_string());
             }
             Ok(response) => {
-                last_error = format!("Error {}: {}", response.status(), current_url);
+                last_error = ErrorApp::new("error.download_http")
+                    .con("estado", response.status())
+                    .con("url", current_url);
             }
             Err(e) => {
-                last_error = format!("Error {}: {}", e, current_url);
+                last_error = ErrorApp::new("error.download_url")
+                    .con("url", current_url)
+                    .con("detalle", e);
             }
         }
     }

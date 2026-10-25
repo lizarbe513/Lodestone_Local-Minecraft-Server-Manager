@@ -1,3 +1,4 @@
+use crate::core::errores::ErrorApp;
 use crate::{
     commands::java::{default_java_path, validate_java_path},
     commands::server_files::write_start_script,
@@ -16,19 +17,19 @@ use std::{
 };
 use tauri::Manager;
 
-pub fn app_config_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub fn app_config_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, ErrorApp> {
     let config_dir = app_handle
         .path()
         .app_config_dir()
-        .map_err(|e| format!("No se pudo resolver la carpeta de configuración: {e}"))?;
+        .map_err(|e| ErrorApp::new("error.config_dir_resolve").con("detalle", e))?;
 
     fs::create_dir_all(&config_dir)
-        .map_err(|e| format!("No se pudo crear la carpeta de configuración: {e}"))?;
+        .map_err(|e| ErrorApp::new("error.config_dir_create").con("detalle", e))?;
 
     Ok(config_dir.join(APP_CONFIG_FILE_NAME))
 }
 
-pub fn load_app_config(app_handle: &tauri::AppHandle) -> Result<AppConfig, String> {
+pub fn load_app_config(app_handle: &tauri::AppHandle) -> Result<AppConfig, ErrorApp> {
     let config_path = app_config_path(app_handle)?;
 
     if !config_path.exists() {
@@ -36,52 +37,50 @@ pub fn load_app_config(app_handle: &tauri::AppHandle) -> Result<AppConfig, Strin
     }
 
     let content = fs::read_to_string(&config_path)
-        .map_err(|e| format!("No se pudo leer la configuración de la app: {e}"))?;
+        .map_err(|e| ErrorApp::new("error.config_read").con("detalle", e))?;
 
     serde_json::from_str::<AppConfig>(&content)
-        .map_err(|e| format!("La configuración de la app está corrupta: {e}"))
+        .map_err(|e| ErrorApp::new("error.config_corrupt").con("detalle", e))
 }
 
-pub fn save_app_config(app_handle: &tauri::AppHandle, config: &AppConfig) -> Result<(), String> {
+pub fn save_app_config(app_handle: &tauri::AppHandle, config: &AppConfig) -> Result<(), ErrorApp> {
     let config_path = app_config_path(app_handle)?;
     let content = serde_json::to_string_pretty(config)
-        .map_err(|e| format!("No se pudo serializar la configuración: {e}"))?;
+        .map_err(|e| ErrorApp::new("error.config_serialize").con("detalle", e))?;
 
     fs::write(config_path, content)
-        .map_err(|e| format!("No se pudo guardar la configuración de la app: {e}"))
+        .map_err(|e| ErrorApp::new("error.config_save").con("detalle", e))
 }
 
 pub fn session_metadata_path(server_dir: &Path) -> PathBuf {
     server_dir.join(SESSION_METADATA_FILE_NAME)
 }
 
-pub fn save_session_metadata(session: &ServerSession) -> Result<(), String> {
+pub fn save_session_metadata(session: &ServerSession) -> Result<(), ErrorApp> {
     let server_dir = PathBuf::from(&session.server_dir);
     fs::create_dir_all(&server_dir)
-        .map_err(|e| format!("No se pudo crear la carpeta del servidor: {e}"))?;
+        .map_err(|e| ErrorApp::new("error.server_dir_create").con("detalle", e))?;
 
     let metadata_path = session_metadata_path(&server_dir);
     let content = serde_json::to_string_pretty(session)
-        .map_err(|e| format!("No se pudo serializar la sesión del servidor: {e}"))?;
+        .map_err(|e| ErrorApp::new("error.session_serialize").con("detalle", e))?;
 
     fs::write(metadata_path, content)
-        .map_err(|e| format!("No se pudo guardar la sesión del servidor: {e}"))
+        .map_err(|e| ErrorApp::new("error.session_save").con("detalle", e))
 }
 
-pub fn load_session_metadata(server_dir: &Path) -> Result<ServerSession, String> {
+pub fn load_session_metadata(server_dir: &Path) -> Result<ServerSession, ErrorApp> {
     let metadata_path = session_metadata_path(server_dir);
 
     if !metadata_path.is_file() {
-        return Err(
-            "La carpeta seleccionada no contiene una sesión creada por esta aplicación.".into(),
-        );
+        return Err(ErrorApp::new("error.session_missing"));
     }
 
     let content = fs::read_to_string(&metadata_path)
-        .map_err(|e| format!("No se pudo leer la sesión del servidor: {e}"))?;
+        .map_err(|e| ErrorApp::new("error.session_read").con("detalle", e))?;
 
     serde_json::from_str(&content)
-        .map_err(|e| format!("La sesión guardada del servidor no es válida: {e}"))
+        .map_err(|e| ErrorApp::new("error.session_invalid").con("detalle", e))
 }
 
 fn parse_memory_token(token: &str) -> Option<u32> {
@@ -169,7 +168,7 @@ pub fn detect_version_from_jar_name(jar_name: &str) -> String {
     "unknown".to_string()
 }
 
-fn infer_session_from_directory(server_dir: &Path) -> Result<ServerSession, String> {
+fn infer_session_from_directory(server_dir: &Path) -> Result<ServerSession, ErrorApp> {
     let server_name = server_dir
         .file_name()
         .and_then(|name| name.to_str())
@@ -182,8 +181,11 @@ fn infer_session_from_directory(server_dir: &Path) -> Result<ServerSession, Stri
     let mut jar_file_name: Option<String> = None;
 
     if start_script_path.is_file() {
-        let content = fs::read_to_string(&start_script_path)
-            .map_err(|e| format!("No se pudo leer `{START_SCRIPT_NAME}`: {e}"))?;
+        let content = fs::read_to_string(&start_script_path).map_err(|e| {
+            ErrorApp::new("error.named_file_read")
+                .con("archivo", START_SCRIPT_NAME)
+                .con("detalle", e)
+        })?;
 
         let tokens: Vec<String> = content
             .lines()
@@ -242,9 +244,7 @@ fn infer_session_from_directory(server_dir: &Path) -> Result<ServerSession, Stri
         }
     }
 
-    let jar_file_name = jar_file_name.ok_or_else(|| {
-        "No encontré un archivo `.jar` ni una configuración reconocible dentro de la carpeta seleccionada.".to_string()
-    })?;
+    let jar_file_name = jar_file_name.ok_or_else(|| ErrorApp::new("error.server_jar_not_found"))?;
 
     let minecraft_version = Some(detect_version_from_jar_name(&jar_file_name));
 
@@ -259,7 +259,7 @@ fn infer_session_from_directory(server_dir: &Path) -> Result<ServerSession, Stri
     })
 }
 
-pub fn load_or_infer_session(server_dir: &Path) -> Result<ServerSession, String> {
+pub fn load_or_infer_session(server_dir: &Path) -> Result<ServerSession, ErrorApp> {
     if session_metadata_path(server_dir).is_file() {
         return load_session_metadata(server_dir);
     }
@@ -267,20 +267,20 @@ pub fn load_or_infer_session(server_dir: &Path) -> Result<ServerSession, String>
     infer_session_from_directory(server_dir)
 }
 
-pub fn validate_server_name(server_name: &str) -> Result<String, String> {
+pub fn validate_server_name(server_name: &str) -> Result<String, ErrorApp> {
     let trimmed = server_name.trim();
     if trimmed.is_empty() {
-        return Err("Debes indicar un nombre para la carpeta del servidor.".into());
+        return Err(ErrorApp::new("error.server_name_required"));
     }
 
     if trimmed.contains('/') || trimmed.contains('\\') {
-        return Err("El nombre del servidor no puede contener separadores de ruta.".into());
+        return Err(ErrorApp::new("error.server_name_separators"));
     }
 
     Ok(trimmed.to_string())
 }
 
-pub fn validate_memory_gb(memory_gb: u32) -> Result<u32, String> {
+pub fn validate_memory_gb(memory_gb: u32) -> Result<u32, ErrorApp> {
     let normalized = if memory_gb == 0 {
         DEFAULT_MEMORY_GB
     } else {
@@ -288,20 +288,20 @@ pub fn validate_memory_gb(memory_gb: u32) -> Result<u32, String> {
     };
 
     if normalized == 0 {
-        return Err("La memoria RAM debe ser mayor que cero.".into());
+        return Err(ErrorApp::new("error.ram_zero"));
     }
 
     Ok(normalized)
 }
 
-pub fn create_server_session(request: NewServerRequest) -> Result<ServerSession, String> {
+pub fn create_server_session(request: NewServerRequest) -> Result<ServerSession, ErrorApp> {
     let server_name = validate_server_name(&request.server_name)?;
     let java_path = validate_java_path(&request.java_path)?;
     let memory_gb = validate_memory_gb(request.memory_gb)?;
 
     let server_jar_path = PathBuf::from(request.server_jar_path.trim());
     if !server_jar_path.is_file() {
-        return Err("Debes seleccionar un archivo `.jar` válido del servidor.".into());
+        return Err(ErrorApp::new("error.jar_required"));
     }
 
     if server_jar_path
@@ -310,29 +310,26 @@ pub fn create_server_session(request: NewServerRequest) -> Result<ServerSession,
         .map(|ext| ext.eq_ignore_ascii_case("jar"))
         != Some(true)
     {
-        return Err("El archivo del software del servidor debe terminar en `.jar`.".into());
+        return Err(ErrorApp::new("error.jar_extension"));
     }
 
     let parent_dir = PathBuf::from(request.parent_dir.trim());
     if !parent_dir.is_dir() {
-        return Err("Debes seleccionar un directorio base válido para crear el servidor.".into());
+        return Err(ErrorApp::new("error.base_dir_required"));
     }
 
     let server_dir = parent_dir.join(&server_name);
     if server_dir.exists() {
-        return Err(format!(
-            "La carpeta `{}` ya existe. Elige otro nombre para el servidor.",
-            server_name
-        ));
+        return Err(ErrorApp::new("error.server_dir_exists").con("carpeta", server_name));
     }
 
     fs::create_dir_all(&server_dir)
-        .map_err(|e| format!("No se pudo crear la carpeta del servidor: {e}"))?;
+        .map_err(|e| ErrorApp::new("error.server_dir_create").con("detalle", e))?;
 
     let jar_file_name = server_jar_path
         .file_name()
         .and_then(|name| name.to_str())
-        .ok_or_else(|| "No se pudo leer el nombre del archivo `.jar`.".to_string())?
+        .ok_or_else(|| ErrorApp::new("error.jar_name_read"))?
         .to_string();
 
     let mut final_jar_name = jar_file_name.clone();
@@ -342,7 +339,7 @@ pub fn create_server_session(request: NewServerRequest) -> Result<ServerSession,
 
     let destination_jar = server_dir.join(&final_jar_name);
     fs::copy(&server_jar_path, &destination_jar)
-        .map_err(|e| format!("No se pudo copiar el archivo del servidor: {e}"))?;
+        .map_err(|e| ErrorApp::new("error.jar_copy").con("detalle", e))?;
 
     if jar_file_name.starts_with("temp_") {
         let _ = fs::remove_file(&server_jar_path);
@@ -387,7 +384,7 @@ pub fn create_server_session(request: NewServerRequest) -> Result<ServerSession,
         request.allow_flight.unwrap_or(false)
     );
     fs::write(server_dir.join("server.properties"), properties_content)
-        .map_err(|e| format!("No se pudo escribir el archivo server.properties: {e}"))?;
+        .map_err(|e| ErrorApp::new("error.properties_save").con("detalle", e))?;
 
     Ok(session)
 }
@@ -395,31 +392,28 @@ pub fn create_server_session(request: NewServerRequest) -> Result<ServerSession,
 pub fn update_server_session_config(
     session: &ServerSession,
     request: UpdateServerConfigRequest,
-) -> Result<ServerSession, String> {
+) -> Result<ServerSession, ErrorApp> {
     let server_name = validate_server_name(&request.server_name)?;
     let java_path = validate_java_path(&request.java_path)?;
     let memory_gb = validate_memory_gb(request.memory_gb)?;
 
     let mut server_dir = PathBuf::from(&session.server_dir);
     if !server_dir.is_dir() {
-        return Err("La carpeta de la sesión guardada ya no existe.".into());
+        return Err(ErrorApp::new("error.session_dir_missing"));
     }
 
     if server_name != session.server_name {
         let parent_dir = server_dir
             .parent()
-            .ok_or_else(|| "No se pudo obtener la carpeta principal del servidor.".to_string())?;
+            .ok_or_else(|| ErrorApp::new("error.server_parent_dir"))?;
         let new_server_dir = parent_dir.join(&server_name);
 
         if new_server_dir.exists() {
-            return Err(format!(
-                "La carpeta `{}` ya existe. Elige otro nombre para el servidor.",
-                server_name
-            ));
+            return Err(ErrorApp::new("error.server_dir_exists").con("carpeta", server_name));
         }
 
         std::fs::rename(&server_dir, &new_server_dir)
-            .map_err(|e| format!("No se pudo renombrar la carpeta del servidor: {e}"))?;
+            .map_err(|e| ErrorApp::new("error.server_dir_rename").con("detalle", e))?;
 
         server_dir = new_server_dir;
     }
@@ -429,7 +423,7 @@ pub fn update_server_session_config(
     } else {
         let server_jar_path = PathBuf::from(request.server_jar_path.trim());
         if !server_jar_path.is_file() {
-            return Err("Debes seleccionar un archivo `.jar` válido del servidor.".into());
+            return Err(ErrorApp::new("error.jar_required"));
         }
 
         if server_jar_path
@@ -438,13 +432,13 @@ pub fn update_server_session_config(
             .map(|ext| ext.eq_ignore_ascii_case("jar"))
             != Some(true)
         {
-            return Err("El archivo del software del servidor debe terminar en `.jar`.".into());
+            return Err(ErrorApp::new("error.jar_extension"));
         }
 
         let mut jar_file_name = server_jar_path
             .file_name()
             .and_then(|name| name.to_str())
-            .ok_or_else(|| "No se pudo leer el nombre del archivo `.jar`.".to_string())?
+            .ok_or_else(|| ErrorApp::new("error.jar_name_read"))?
             .to_string();
 
         let is_temp =
@@ -457,10 +451,10 @@ pub fn update_server_session_config(
 
         if is_temp {
             fs::rename(&server_jar_path, &destination_jar)
-                .map_err(|e| format!("No se pudo renombrar el archivo temporal: {e}"))?;
+                .map_err(|e| ErrorApp::new("error.temp_file_rename").con("detalle", e))?;
         } else if server_jar_path != destination_jar {
             fs::copy(&server_jar_path, &destination_jar)
-                .map_err(|e| format!("No se pudo copiar el archivo del servidor: {e}"))?;
+                .map_err(|e| ErrorApp::new("error.jar_copy").con("detalle", e))?;
         }
 
         // Eliminar el archivo .jar anterior si es diferente
@@ -501,10 +495,10 @@ pub fn update_server_session_config(
     Ok(updated_session)
 }
 
-pub fn validate_existing_session(session: &ServerSession) -> Result<(), String> {
+pub fn validate_existing_session(session: &ServerSession) -> Result<(), ErrorApp> {
     let server_dir = PathBuf::from(&session.server_dir);
     if !server_dir.is_dir() {
-        return Err("La carpeta de la sesión guardada ya no existe.".into());
+        return Err(ErrorApp::new("error.session_dir_missing"));
     }
 
     let jar_path = server_dir.join(&session.jar_file_name);
@@ -526,10 +520,8 @@ pub fn validate_existing_session(session: &ServerSession) -> Result<(), String> 
     };
 
     if !exists {
-        return Err(format!(
-            "No encontré el archivo `{}` ni los scripts de inicio en la carpeta del servidor.",
-            session.jar_file_name
-        ));
+        return Err(ErrorApp::new("error.server_start_files_missing")
+            .con("archivo", &session.jar_file_name));
     }
 
     let validated_java_path =
@@ -557,12 +549,12 @@ pub fn validate_existing_session(session: &ServerSession) -> Result<(), String> 
 pub fn obtener_estado_aplicacion(
     app_handle: tauri::AppHandle,
     state: tauri::State<crate::core::runtime::AppState>,
-) -> Result<crate::core::models::AppSnapshot, String> {
+) -> Result<crate::core::models::AppSnapshot, ErrorApp> {
     sync_runtime_from_saved_config(&app_handle, &state.runtime)?;
     let runtime_guard = state
         .runtime
         .lock()
-        .map_err(|_| "No se pudo leer el estado de la aplicación.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
     Ok(crate::core::runtime::build_snapshot(&runtime_guard))
 }
 
@@ -571,7 +563,7 @@ pub fn crear_e_iniciar_servidor(
     app_handle: tauri::AppHandle,
     state: tauri::State<crate::core::runtime::AppState>,
     request: NewServerRequest,
-) -> Result<crate::core::models::AppSnapshot, String> {
+) -> Result<crate::core::models::AppSnapshot, ErrorApp> {
     ensure_server_is_idle(&state.runtime)?;
 
     let start_immediately = request.start_immediately.unwrap_or(true);
@@ -596,7 +588,7 @@ pub fn crear_e_iniciar_servidor(
     let runtime_guard = state
         .runtime
         .lock()
-        .map_err(|_| "No se pudo leer el estado actualizado.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
     Ok(crate::core::runtime::build_snapshot(&runtime_guard))
 }
 
@@ -605,12 +597,12 @@ pub fn abrir_servidor_existente(
     app_handle: tauri::AppHandle,
     state: tauri::State<crate::core::runtime::AppState>,
     server_dir: String,
-) -> Result<crate::core::models::AppSnapshot, String> {
+) -> Result<crate::core::models::AppSnapshot, ErrorApp> {
     ensure_server_is_idle(&state.runtime)?;
 
     let path = PathBuf::from(server_dir.trim());
     if !path.is_dir() {
-        return Err("Debes seleccionar una carpeta de servidor válida.".into());
+        return Err(ErrorApp::new("error.server_dir_required"));
     }
 
     let session = load_or_infer_session(&path)?;
@@ -628,7 +620,7 @@ pub fn abrir_servidor_existente(
     let runtime_guard = state
         .runtime
         .lock()
-        .map_err(|_| "No se pudo leer la sesión abierta.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
     Ok(crate::core::runtime::build_snapshot(&runtime_guard))
 }
 
@@ -636,7 +628,7 @@ pub fn abrir_servidor_existente(
 pub fn iniciar_servidor_actual(
     app_handle: tauri::AppHandle,
     state: tauri::State<crate::core::runtime::AppState>,
-) -> Result<crate::core::models::AppSnapshot, String> {
+) -> Result<crate::core::models::AppSnapshot, ErrorApp> {
     ensure_server_is_idle(&state.runtime)?;
     sync_runtime_from_saved_config(&app_handle, &state.runtime)?;
 
@@ -646,21 +638,19 @@ pub fn iniciar_servidor_actual(
     let runtime_guard = state
         .runtime
         .lock()
-        .map_err(|_| "No se pudo leer el estado actualizado.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
     Ok(crate::core::runtime::build_snapshot(&runtime_guard))
 }
 
 /// Solo se manda a la papelera una carpeta que la app conoce como servidor guardado y que
 /// tiene su archivo de sesión: así una ruta cualquiera del frontend no puede borrar nada.
-fn ensure_deletable_server_dir(path: &Path, config: &AppConfig) -> Result<(), String> {
+fn ensure_deletable_server_dir(path: &Path, config: &AppConfig) -> Result<(), ErrorApp> {
     let is_saved = config
         .saved_servers
         .iter()
         .any(|saved| Path::new(saved.server_dir.trim()) == path);
     if !is_saved || !session_metadata_path(path).is_file() {
-        return Err(
-            "Solo se pueden borrar carpetas de servidores creados o abiertos en Lodestone.".into(),
-        );
+        return Err(ErrorApp::new("error.server_delete_forbidden"));
     }
     Ok(())
 }
@@ -671,15 +661,14 @@ pub fn remover_servidor_guardado(
     state: tauri::State<crate::core::runtime::AppState>,
     server_dir: String,
     delete_files: bool,
-) -> Result<crate::core::models::AppSnapshot, String> {
+) -> Result<crate::core::models::AppSnapshot, ErrorApp> {
     ensure_server_is_idle(&state.runtime)?;
 
     let path = PathBuf::from(server_dir.trim());
     let mut config = load_app_config(&app_handle)?;
     if delete_files && path.is_dir() {
         ensure_deletable_server_dir(&path, &config)?;
-        trash::delete(&path)
-            .map_err(|e| format!("No se pudo mover la carpeta del servidor a la papelera: {e}"))?;
+        trash::delete(&path).map_err(|e| ErrorApp::new("error.server_trash").con("detalle", e))?;
     }
 
     config
@@ -698,7 +687,7 @@ pub fn remover_servidor_guardado(
     let runtime_guard = state
         .runtime
         .lock()
-        .map_err(|_| "No se pudo leer el estado.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
     Ok(crate::core::runtime::build_snapshot(&runtime_guard))
 }
 
@@ -707,7 +696,7 @@ pub fn actualizar_configuracion_servidor(
     app_handle: tauri::AppHandle,
     state: tauri::State<crate::core::runtime::AppState>,
     request: UpdateServerConfigRequest,
-) -> Result<crate::core::models::AppSnapshot, String> {
+) -> Result<crate::core::models::AppSnapshot, ErrorApp> {
     // Renombrar la carpeta o reemplazar el .jar con el servidor encendido lo rompería.
     ensure_server_is_idle(&state.runtime)?;
     let session = current_session(&state.runtime)?;
@@ -728,7 +717,7 @@ pub fn actualizar_configuracion_servidor(
     let runtime_guard = state
         .runtime
         .lock()
-        .map_err(|_| "No se pudo leer el estado actualizado.".to_string())?;
+        .map_err(|_| ErrorApp::new("error.state_access"))?;
     Ok(crate::core::runtime::build_snapshot(&runtime_guard))
 }
 
