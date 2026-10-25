@@ -164,250 +164,265 @@ export async function openExistingServer() {
   showFeedback(t("srv.existing_opened"), "success");
 }
 
+// Nombres de archivo seguros para el backend (`validate_plain_name`) y el sistema de archivos.
+const toSafeFileName = (value) => `${value}`.trim().replace(/[^a-zA-Z0-9_.-]/g, "_");
+
+/**
+ * URL de descarga y nombre del jar de un motor. `version` es la del selector: en Forge y
+ * NeoForge puede venir como "mc|motor".
+ */
+async function resolveEngineDownload(software, version) {
+  const [first, second] = version.includes("|") ? version.split("|") : [version, ""];
+  let url = "";
+  let jarName = "";
+
+  if (software === "paper") {
+    url = await getPaperDownloadUrl(version);
+    jarName = `paper-${version}.jar`;
+  } else if (software === "vanilla") {
+    url = await getVanillaDownloadUrl(version);
+    jarName = `vanilla-${version}.jar`;
+  } else if (software === "purpur") {
+    url = await getPurpurDownloadUrl(version);
+    jarName = `purpur-${version}.jar`;
+  } else if (software === "fabric") {
+    url = await getFabricDownloadUrl(version);
+    jarName = `fabric-${version}.jar`;
+  } else if (software === "forge") {
+    const mcVersion = first.trim();
+    const forgeVersion = second.trim();
+    url = await getForgeDownloadUrl(mcVersion, forgeVersion);
+    jarName = `forge-${toSafeFileName(mcVersion)}-${toSafeFileName(forgeVersion || "latest")}-installer.jar`;
+  } else if (software === "neoforge") {
+    const neoVersion = toSafeFileName(version.includes("|") ? second : version);
+    url = await getNeoForgeDownloadUrl(neoVersion);
+    jarName = `neoforge-${neoVersion}-installer.jar`;
+  }
+
+  if (!url) throw new Error(t("srv.download_url_error"));
+  return { url, jarName: toSafeFileName(jarName) };
+}
+
+/** Descarga el jar en la carpeta base con prefijo `temp_`; el backend lo mueve al crear. */
+async function downloadServerJar(parentDir, { url, jarName }) {
+  return invoke("descargar_servidor_jar", { url, carpeta: parentDir, nombre: `temp_${jarName}` });
+}
+
+/** Versión de Minecraft sin la parte del motor ("1.20.1|47.2.0" → "1.20.1"). */
+const minecraftPart = (version) => (version.includes("|") ? version.split("|")[0].trim() : version);
+
+/** Motor y versiones que declara el índice de un `.mrpack`. */
+function engineFromMrpackIndex(index) {
+  const deps = index.dependencies;
+  const mcVersion = deps.minecraft;
+  if (deps.forge) return { engine: "forge", engineVersion: deps.forge, mcVersion };
+  if (deps.neoforge) return { engine: "neoforge", engineVersion: deps.neoforge, mcVersion };
+  return { engine: "fabric", engineVersion: deps.fabric || deps["fabric-loader"], mcVersion };
+}
+
+/** Lee un `.mrpack`, descarga el motor que pide y deja preparada la instalación de sus mods. */
+async function prepareMrpack(payload, mrpackPath, feedbackKey) {
+  const index = JSON.parse(await invoke("parse_mrpack", { path: mrpackPath }));
+  const { engine, engineVersion, mcVersion } = engineFromMrpackIndex(index);
+  payload.minecraft_version = mcVersion;
+  showFeedback(t(feedbackKey, { engine, version: engineVersion || "" }), "info");
+
+  const selectorVersion = engine === "forge" ? `${mcVersion}|${engineVersion}` : engine === "neoforge" ? engineVersion : mcVersion;
+  payload.server_jar_path = await downloadServerJar(payload.parent_dir, await resolveEngineDownload(engine, selectorVersion));
+
+  appState.mrpackToInstall = {
+    mrpackPath,
+    files: index.files,
+    serverName: payload.server_name,
+    parentDir: payload.parent_dir,
+  };
+}
+
+/** Motor y versión elegidos en el formulario de crear servidor. */
+const selectedEngine = () => ({ software: els.btnCreateSoftwareCycle.dataset.value, version: els.selectDownloadVersion.value });
+
+async function prepareLocalZipModpack(payload) {
+  showFeedback(t("srv.preparing_local_zip"), "info");
+  const { software, version } = selectedEngine();
+  payload.server_jar_path = await downloadServerJar(payload.parent_dir, await resolveEngineDownload(software, version));
+  payload.minecraft_version = minecraftPart(version);
+}
+
+async function prepareCurseForgeModpack(payload) {
+  showFeedback(t("srv.downloading_curseforge"), "info");
+  const { software, version } = selectedEngine();
+  const download = await resolveEngineDownload(software, version);
+  showFeedback(t("srv.downloading_software", { software, version }), "info");
+  payload.server_jar_path = await downloadServerJar(payload.parent_dir, download);
+  payload.minecraft_version = minecraftPart(version);
+
+  const modpackZipName = appState.mrpackToInstall.filename || "curseforge_modpack.zip";
+  showFeedback(t("srv.downloading_modpack_file", { name: modpackZipName }), "info");
+  appState.localZipModpackPath = await invoke("descargar_servidor_jar", {
+    url: appState.mrpackToInstall.url,
+    carpeta: payload.parent_dir,
+    nombre: `temp_${modpackZipName}`,
+  });
+  appState.mrpackToInstall = null;
+}
+
+async function prepareModrinthModpack(payload) {
+  showFeedback(t("srv.fetching_modpack_info"), "info");
+  const response = await fetch(`https://api.modrinth.com/v2/project/${appState.selectedModpackId}/version`, {
+    headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" },
+  });
+  const versions = await response.json();
+
+  const { software } = selectedEngine();
+  const validVersions = versions.filter((v) => v.loaders.includes(software));
+  if (validVersions.length === 0) {
+    throw new Error(t("srv.modpack_no_compatible", { software }));
+  }
+  const bestVersion = validVersions.find((v) => v.files.some((f) => f.primary && f.filename.endsWith(".mrpack"))) || validVersions[0];
+  const mrpackFile = bestVersion.files.find((f) => f.filename.endsWith(".mrpack")) || bestVersion.files[0];
+
+  showFeedback(t("srv.downloading_modpack", { name: mrpackFile.filename }), "info");
+  const mrpackPath = await invoke("descargar_servidor_jar", { url: mrpackFile.url, carpeta: payload.parent_dir, nombre: mrpackFile.filename });
+  showFeedback(t("srv.processing_modpack"), "info");
+  await prepareMrpack(payload, mrpackPath, "srv.engine_detected");
+}
+
+const isCurseForgeModpack = () => {
+  const pending = appState.mrpackToInstall;
+  return Boolean(pending?.url) && (pending.url.includes("curse") || pending.url.includes("forgecdn") || /^\d+$/.test(appState.selectedModpackId));
+};
+
+/** Descarga lo que pida el modpack elegido antes de crear el servidor. */
+async function prepareModpack(payload) {
+  if (appState.selectedModpackId === "local_mrpack") {
+    await prepareMrpack(payload, appState.mrpackToInstall.mrpackPath, "srv.mrpack_engine_local");
+  } else if (appState.selectedModpackId === "local_zip") {
+    await prepareLocalZipModpack(payload);
+  } else if (isCurseForgeModpack()) {
+    await prepareCurseForgeModpack(payload);
+  } else {
+    await prepareModrinthModpack(payload);
+  }
+}
+
+/** Descarga el motor elegido en el formulario (sin modpack). */
+async function prepareDownloadedJar(payload) {
+  showFeedback(t("srv.fetching_download_info"), "info");
+  const { software, version } = selectedEngine();
+  const download = await resolveEngineDownload(software, version);
+  showFeedback(t("srv.downloading_software_slow", { software, version }), "info");
+  payload.server_jar_path = await downloadServerJar(payload.parent_dir, download);
+}
+
+/** Versión de Minecraft para la sesión: la del selector, o la que aparezca en el nombre del jar. */
+function guessMinecraftVersion(isDownload) {
+  if (isDownload) {
+    const version = els.selectDownloadVersion.value;
+    return version ? minecraftPart(version) : version;
+  }
+  const match = els.serverJarPath.value.trim().match(/1\.\d+(?:\.\d+)?/);
+  return match ? match[0] : null;
+}
+
+// Mods que solo funcionan en el cliente: si se instalan en el servidor, no arranca.
+const CLIENT_ONLY_MOD_PATTERNS = [
+  "sodium-", "iris-", "rubidium-", "oculus-", "embeddium-", "entityculling-",
+  "notenoughanimations-", "appleskin-", "modmenu-", "controlling-", "inventoryhud",
+  "optifine", "dynamiclights", "itemphysic", "continuity-", "indium-",
+  "resourcify-", "soundphysics", "skinlayers", "3dskinlayers", "cherishedworlds",
+  "borderless", "smoothboot", "lazydfu", "reeses-sodium-options",
+];
+
+const isServerSideFile = (file) => {
+  if (file.env && file.env.server === "unsupported") return false;
+  const lowerPath = (file.path || "").toLowerCase();
+  return !CLIENT_ONLY_MOD_PATTERNS.some((pattern) => lowerPath.includes(pattern));
+};
+
+async function disableClientMods() {
+  try {
+    const disabledCount = await invoke("deshabilitar_mods_cliente_en_ruta");
+    if (disabledCount > 0) {
+      showFeedback(t("srv.client_mods_disabled", { count: disabledCount }), "info");
+    }
+  } catch (e) {
+    console.warn("No se pudieron deshabilitar mods de cliente:", e);
+  }
+}
+
+async function startAfterModpackInstall() {
+  showLoadingOverlay(t("srv.starting"), t("srv.starting_engine_desc"));
+  await invoke("iniciar_servidor_actual");
+  hideLoadingOverlay();
+}
+
+/** Ya creado el servidor: extrae los overrides del .mrpack y descarga sus mods. */
+async function installMrpackContent(mrpack) {
+  showFeedback(t("srv.extracting_overrides"), "info");
+  try {
+    await invoke("extract_mrpack_overrides", { path: mrpack.mrpackPath });
+    const filesToDownload = mrpack.files.filter(isServerSideFile);
+    for (const [index, file] of filesToDownload.entries()) {
+      showFeedback(t("srv.downloading_mod_n", { current: index + 1, total: filesToDownload.length }), "info");
+      // El backend valida la ruta, el dominio y el hash antes de escribir.
+      await invoke("descargar_archivo_modpack", {
+        ruta: file.path,
+        urls: file.downloads || [],
+        hashes: file.hashes || {},
+      });
+    }
+    await disableClientMods();
+    showFeedback(t("srv.modpack_installed"), "success");
+    await startAfterModpackInstall();
+  } catch (e) {
+    hideLoadingOverlay();
+    showFeedback(t("srv.modpack_mods_error", { error: e.message || e }), "error");
+  }
+}
+
+/** Ya creado el servidor: extrae el .zip de modpack local o de CurseForge. */
+async function installLocalZipContent(zipPath) {
+  showFeedback(t("srv.extracting_local_zip"), "info");
+  try {
+    await invoke("extraer_zip", { path: zipPath });
+    await disableClientMods();
+    showFeedback(t("srv.local_zip_extracted"), "success");
+    await startAfterModpackInstall();
+  } catch (e) {
+    hideLoadingOverlay();
+    showFeedback(t("srv.local_zip_error", { error: e.message || e }), "error");
+  }
+}
+
+/**
+ * Crea el servidor del formulario: descarga el motor o el modpack si hace falta, pide al
+ * backend que cree la sesión y, con modpack, instala su contenido y lo arranca.
+ */
 export async function createServer() {
   const isDownload = els.radioJarSourceDownload && els.radioJarSourceDownload.checked;
-  let payload = collectNewServerPayload();
+  const payload = collectNewServerPayload();
 
   if (payload.parent_dir) {
     localStorage.setItem("last_server_parent_dir", payload.parent_dir);
   }
-
-  let minecraft_version = null;
   if (appState.selectedModpackId) {
-    // Si hay un modpack, se usará la versión del modpack
+    // Con modpack se arranca después de instalar su contenido.
     payload.start_immediately = false;
-  } else if (isDownload) {
-    minecraft_version = els.selectDownloadVersion.value;
-    if (minecraft_version && minecraft_version.includes('|')) {
-      minecraft_version = minecraft_version.split('|')[0].trim();
-    }
-    payload.minecraft_version = minecraft_version;
   } else {
-    const jarPath = els.serverJarPath.value.trim();
-    const match = jarPath.match(/1\.\d+(?:\.\d+)?/);
-    if (match) minecraft_version = match[0];
-    payload.minecraft_version = minecraft_version;
+    payload.minecraft_version = guessMinecraftVersion(isDownload);
   }
 
   appState.pendingCreateFlow = true;
   clearLogs();
 
-  if (appState.selectedModpackId) {
+  if (appState.selectedModpackId || isDownload) {
     try {
-      if (appState.selectedModpackId === "local_mrpack") {
-        const mr = appState.mrpackToInstall;
-        const mrpackIndexRaw = await invoke("parse_mrpack", { path: mr.mrpackPath });
-        const mrpackIndex = JSON.parse(mrpackIndexRaw);
-        const mcVer = mrpackIndex.dependencies.minecraft;
-        payload.minecraft_version = mcVer;
-        
-        let engine = "fabric";
-        let engineVer = mrpackIndex.dependencies.fabric || mrpackIndex.dependencies["fabric-loader"];
-        if (mrpackIndex.dependencies.forge) { engine = "forge"; engineVer = mrpackIndex.dependencies.forge; }
-        else if (mrpackIndex.dependencies.neoforge) { engine = "neoforge"; engineVer = mrpackIndex.dependencies.neoforge; }
-        
-        showFeedback(t("srv.mrpack_engine_local", { engine, version: engineVer || '' }), "info");
-        let url = "";
-        let jarName = "";
-        if (engine === "fabric") {
-          url = await getFabricDownloadUrl(mcVer);
-          jarName = `fabric-${mcVer}.jar`;
-        } else if (engine === "forge") {
-          url = await getForgeDownloadUrl(mcVer, engineVer);
-          jarName = `forge-${mcVer}-${engineVer}-installer.jar`;
-        } else if (engine === "neoforge") {
-          url = await getNeoForgeDownloadUrl(engineVer);
-          jarName = `neoforge-${engineVer}-installer.jar`;
-        }
-        
-        const tempDest = await invoke("descargar_servidor_jar", { url: url, carpeta: payload.parent_dir, nombre: "temp_" + jarName });
-        payload.server_jar_path = tempDest;
-        
-        appState.mrpackToInstall = {
-          mrpackPath: mr.mrpackPath,
-          files: mrpackIndex.files,
-          serverName: payload.server_name,
-          parentDir: payload.parent_dir
-        };
-      } else if (appState.selectedModpackId === "local_zip") {
-        showFeedback(t("srv.preparing_local_zip"), "info");
-        const software = els.btnCreateSoftwareCycle.dataset.value;
-        const version = els.selectDownloadVersion.value;
-        let url = "";
-        let jarName = "";
-        
-        if (software === "paper") {
-          url = await getPaperDownloadUrl(version);
-          jarName = `paper-${version}.jar`;
-        } else if (software === "vanilla") {
-          url = await getVanillaDownloadUrl(version);
-          jarName = `vanilla-${version}.jar`;
-        } else if (software === "purpur") {
-          url = await getPurpurDownloadUrl(version);
-          jarName = `purpur-${version}.jar`;
-        } else if (software === "fabric") {
-          url = await getFabricDownloadUrl(version);
-          jarName = `fabric-${version}.jar`;
-        } else if (software === "forge") {
-          const [mcVersion, forgeVersion] = version.split('|');
-          url = await getForgeDownloadUrl(mcVersion, forgeVersion);
-          jarName = `forge-${mcVersion}-${forgeVersion}-installer.jar`;
-        } else if (software === "neoforge") {
-          url = await getNeoForgeDownloadUrl(version);
-          jarName = `neoforge-${version}-installer.jar`;
-        }
-        
-        const tempDest = await invoke("descargar_servidor_jar", { url: url, carpeta: payload.parent_dir, nombre: "temp_" + jarName });
-        payload.server_jar_path = tempDest;
-        payload.minecraft_version = version.includes('|') ? version.split('|')[0] : version;
-      } else if (appState.mrpackToInstall && appState.mrpackToInstall.url && (appState.mrpackToInstall.url.includes("curse") || appState.mrpackToInstall.url.includes("forgecdn") || /^\d+$/.test(appState.selectedModpackId))) {
-        showFeedback(t("srv.downloading_curseforge"), "info");
-        const software = els.btnCreateSoftwareCycle.dataset.value;
-        const version = els.selectDownloadVersion.value;
-        let url = "";
-        let jarName = "";
-
-        if (software === "paper") {
-          url = await getPaperDownloadUrl(version);
-          jarName = `paper-${version}.jar`;
-        } else if (software === "vanilla") {
-          url = await getVanillaDownloadUrl(version);
-          jarName = `vanilla-${version}.jar`;
-        } else if (software === "purpur") {
-          url = await getPurpurDownloadUrl(version);
-          jarName = `purpur-${version}.jar`;
-        } else if (software === "fabric") {
-          url = await getFabricDownloadUrl(version);
-          jarName = `fabric-${version}.jar`;
-        } else if (software === "forge") {
-          const [mcVersion, forgeVersion] = version.split('|');
-          url = await getForgeDownloadUrl(mcVersion, forgeVersion);
-          jarName = `forge-${mcVersion}-${forgeVersion}-installer.jar`;
-        } else if (software === "neoforge") {
-          const neoVersion = version.includes('|') ? version.split('|')[1] : version;
-          url = await getNeoForgeDownloadUrl(neoVersion);
-          jarName = `neoforge-${neoVersion}-installer.jar`;
-        }
-
-        if (url) {
-          showFeedback(t("srv.downloading_software", { software, version }), "info");
-          const tempDest = await invoke("descargar_servidor_jar", { url: url, carpeta: payload.parent_dir, nombre: "temp_" + jarName });
-          payload.server_jar_path = tempDest;
-        }
-
-        payload.minecraft_version = version.includes('|') ? version.split('|')[0] : version;
-
-        const modpackZipName = appState.mrpackToInstall.filename || "curseforge_modpack.zip";
-        showFeedback(t("srv.downloading_modpack_file", { name: modpackZipName }), "info");
-        const tempZipDest = await invoke("descargar_servidor_jar", { url: appState.mrpackToInstall.url, carpeta: payload.parent_dir, nombre: "temp_" + modpackZipName });
-        appState.localZipModpackPath = tempZipDest;
-        appState.mrpackToInstall = null;
-      } else {
-        showFeedback(t("srv.fetching_modpack_info"), "info");
-        const urlVersion = `https://api.modrinth.com/v2/project/${appState.selectedModpackId}/version`;
-        const response = await fetch(urlVersion, { headers: { "User-Agent": "lizarbe513/Lodestone-Minecraft-ServerManager/1.0.0-beta.1 (github.com/lizarbe513/Lodestone-Minecraft-ServerManager)" } });
-        const versions = await response.json();
-        
-        const selectedSoftware = els.btnCreateSoftwareCycle.dataset.value;
-        const validVersions = versions.filter(v => v.loaders.includes(selectedSoftware));
-        
-        if (validVersions.length === 0) {
-            throw new Error(t("srv.modpack_no_compatible", { software: selectedSoftware }));
-        }
-        
-        const bestVersion = validVersions.find(v => v.files.some(f => f.primary && f.filename.endsWith(".mrpack"))) || validVersions[0];
-        const mrpackFile = bestVersion.files.find(f => f.filename.endsWith(".mrpack")) || bestVersion.files[0];
-        
-        showFeedback(t("srv.downloading_modpack", { name: mrpackFile.filename }), "info");
-        const tempMrpack = await invoke("descargar_servidor_jar", { url: mrpackFile.url, carpeta: payload.parent_dir, nombre: mrpackFile.filename });
-        
-        showFeedback(t("srv.processing_modpack"), "info");
-        const mrpackIndexRaw = await invoke("parse_mrpack", { path: tempMrpack });
-        const mrpackIndex = JSON.parse(mrpackIndexRaw);
-        
-        const mcVer = mrpackIndex.dependencies.minecraft;
-        payload.minecraft_version = mcVer;
-        
-        let engine = "fabric";
-        let engineVer = mrpackIndex.dependencies.fabric || mrpackIndex.dependencies["fabric-loader"];
-        if (mrpackIndex.dependencies.forge) { engine = "forge"; engineVer = mrpackIndex.dependencies.forge; }
-        else if (mrpackIndex.dependencies.neoforge) { engine = "neoforge"; engineVer = mrpackIndex.dependencies.neoforge; }
-        
-        showFeedback(t("srv.engine_detected", { engine, version: engineVer || '' }), "info");
-        let url = "";
-        let jarName = "";
-        if (engine === "fabric") {
-          url = await getFabricDownloadUrl(mcVer);
-          jarName = `fabric-${mcVer}.jar`;
-        } else if (engine === "forge") {
-          url = await getForgeDownloadUrl(mcVer, engineVer);
-          jarName = `forge-${mcVer}-${engineVer}-installer.jar`;
-        } else if (engine === "neoforge") {
-          url = await getNeoForgeDownloadUrl(engineVer);
-          jarName = `neoforge-${engineVer}-installer.jar`;
-        }
-        
-        const tempDest = await invoke("descargar_servidor_jar", { url: url, carpeta: payload.parent_dir, nombre: "temp_" + jarName });
-        payload.server_jar_path = tempDest;
-        
-        appState.mrpackToInstall = {
-          mrpackPath: tempMrpack,
-          files: mrpackIndex.files,
-          serverName: payload.server_name,
-          parentDir: payload.parent_dir
-        };
-      }
+      if (appState.selectedModpackId) await prepareModpack(payload);
+      else await prepareDownloadedJar(payload);
     } catch (err) {
       appState.pendingCreateFlow = false;
-      showFeedback(t("srv.modpack_error", { error: err.message || err }), "error");
-      appendLog("stderr", err.message || err);
-      return;
-    }
-  } else if (isDownload) {
-    showFeedback(t("srv.fetching_download_info"), "info");
-    const software = els.btnCreateSoftwareCycle.dataset.value;
-    const version = els.selectDownloadVersion.value;
-    let url = "";
-    let jarName = "";
-
-    try {
-      if (software === "paper") {
-        url = await getPaperDownloadUrl(version);
-        jarName = `paper-${version}.jar`;
-      } else if (software === "vanilla") {
-        url = await getVanillaDownloadUrl(version);
-        jarName = `vanilla-${version}.jar`;
-      } else if (software === "purpur") {
-        url = await getPurpurDownloadUrl(version);
-        jarName = `purpur-${version}.jar`;
-      } else if (software === "fabric") {
-        url = await getFabricDownloadUrl(version);
-        jarName = `fabric-${version}.jar`;
-      } else if (software === "forge") {
-        const parts = version.includes('|') ? version.split('|') : [version, ""];
-        const mcVersion = parts[0] ? parts[0].trim() : "";
-        const forgeVersion = parts[1] ? parts[1].trim() : "";
-        url = await getForgeDownloadUrl(mcVersion, forgeVersion);
-        const cleanForge = (forgeVersion || "latest").replace(/[^a-zA-Z0-9_\.\-]/g, "_");
-        const cleanMc = mcVersion.replace(/[^a-zA-Z0-9_\.\-]/g, "_");
-        jarName = `forge-${cleanMc}-${cleanForge}-installer.jar`;
-      } else if (software === "neoforge") {
-        const rawNeo = version.includes('|') ? version.split('|')[1] : version;
-        const cleanNeo = (rawNeo || "").trim().replace(/[^a-zA-Z0-9_\.\-]/g, "_");
-        url = await getNeoForgeDownloadUrl(cleanNeo);
-        jarName = `neoforge-${cleanNeo}-installer.jar`;
-      }
-
-      if (!url) throw new Error(t("srv.download_url_error"));
-
-      const safeJarName = jarName.replace(/[^a-zA-Z0-9_\.\-]/g, "_");
-      showFeedback(t("srv.downloading_software_slow", { software, version }), "info");
-      const tempDest = await invoke("descargar_servidor_jar", { url: url, carpeta: payload.parent_dir, nombre: "temp_" + safeJarName });
-
-      payload.server_jar_path = tempDest;
-    } catch (err) {
-      appState.pendingCreateFlow = false;
-      showFeedback(t("srv.download_error", { error: err.message || err }), "error");
+      const errorKey = appState.selectedModpackId ? "srv.modpack_error" : "srv.download_error";
+      showFeedback(t(errorKey, { error: err.message || err }), "error");
       appendLog("stderr", err.message || err);
       return;
     }
@@ -415,98 +430,22 @@ export async function createServer() {
 
   showFeedback(t("srv.creating"), "info");
   showLoadingOverlay(t("srv.creating_title"), t("srv.creating_desc"));
-  
   let snapshot;
   try {
-    snapshot = await invoke("crear_e_iniciar_servidor", {
-      request: payload,
-    });
-  } catch (err) {
+    snapshot = await invoke("crear_e_iniciar_servidor", { request: payload });
+  } finally {
     hideLoadingOverlay();
-    throw err;
   }
-  
-  hideLoadingOverlay();
   applySnapshot(snapshot);
-  
+
   if (appState.mrpackToInstall) {
-    showFeedback(t("srv.extracting_overrides"), "info");
-    const mr = appState.mrpackToInstall;
-    
-    try {
-      await invoke("extract_mrpack_overrides", { path: mr.mrpackPath });
-      
-      let downloaded = 0;
-      const clientPatterns = [
-        "sodium-", "iris-", "rubidium-", "oculus-", "embeddium-", "entityculling-",
-        "notenoughanimations-", "appleskin-", "modmenu-", "controlling-", "inventoryhud",
-        "optifine", "dynamiclights", "itemphysic", "continuity-", "indium-",
-        "resourcify-", "soundphysics", "skinlayers", "3dskinlayers", "cherishedworlds",
-        "borderless", "smoothboot", "lazydfu", "reeses-sodium-options"
-      ];
-      const filesToDownload = mr.files.filter(f => {
-        if (f.env && f.env.server === "unsupported") return false;
-        const lowerPath = (f.path || "").toLowerCase();
-        if (clientPatterns.some(p => lowerPath.includes(p))) {
-          return false;
-        }
-        return true;
-      });
-      
-      for (const file of filesToDownload) {
-        showFeedback(t("srv.downloading_mod_n", { current: downloaded + 1, total: filesToDownload.length }), "info");
-        // El backend valida la ruta, el dominio y el hash antes de escribir.
-        await invoke("descargar_archivo_modpack", {
-          ruta: file.path,
-          urls: file.downloads || [],
-          hashes: file.hashes || {},
-        });
-        downloaded++;
-      }
-      
-      try {
-        const disabledCount = await invoke("deshabilitar_mods_cliente_en_ruta");
-        if (disabledCount > 0) {
-          showFeedback(t("srv.client_mods_disabled", { count: disabledCount }), "info");
-        }
-      } catch (e) {
-        console.warn("No se pudieron deshabilitar mods de cliente:", e);
-      }
-      
-      showFeedback(t("srv.modpack_installed"), "success");
-      showLoadingOverlay(t("srv.starting"), t("srv.starting_engine_desc"));
-      await invoke("iniciar_servidor_actual");
-      hideLoadingOverlay();
-      
-    } catch(e) {
-      hideLoadingOverlay();
-      showFeedback(t("srv.modpack_mods_error", { error: e.message || e }), "error");
-    }
+    await installMrpackContent(appState.mrpackToInstall);
     appState.mrpackToInstall = null;
   } else if (appState.localZipModpackPath) {
-    showFeedback(t("srv.extracting_local_zip"), "info");
-    const zipPath = appState.localZipModpackPath;
-    try {
-      await invoke("extraer_zip", { path: zipPath });
-      try {
-        const disabledCount = await invoke("deshabilitar_mods_cliente_en_ruta");
-        if (disabledCount > 0) {
-          showFeedback(t("srv.client_mods_disabled", { count: disabledCount }), "info");
-        }
-      } catch (e) {
-        console.warn("No se pudieron deshabilitar mods de cliente:", e);
-      }
-      showFeedback(t("srv.local_zip_extracted"), "success");
-      showLoadingOverlay(t("srv.starting"), t("srv.starting_engine_desc"));
-      await invoke("iniciar_servidor_actual");
-      hideLoadingOverlay();
-    } catch(e) {
-      hideLoadingOverlay();
-      showFeedback(t("srv.local_zip_error", { error: e.message || e }), "error");
-    }
+    await installLocalZipContent(appState.localZipModpackPath);
     appState.localZipModpackPath = null;
   }
-  
+
   appState.pendingCreateFlow = false;
   navigateTo("control");
   showFeedback(t("srv.created"), "success");
