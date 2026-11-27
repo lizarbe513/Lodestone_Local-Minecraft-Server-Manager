@@ -11,9 +11,11 @@ let ramHistory = Array(MAX_POINTS).fill(0);
 export function initMetrics() {
   clearMetrics();
   
-  // Redibujar si cambia el tamaño de la ventana
-  window.addEventListener("resize", () => {
-    redrawCharts();
+  // Redibujar cuando cambia el tamaño de la caja de cada gráfica (ventana,
+  // panel lateral o vuelta a la página de control), no solo al redimensionar.
+  const observer = new ResizeObserver(() => redrawCharts());
+  [els.chartCpu, els.chartRam].forEach((canvas) => {
+    if (canvas?.parentElement) observer.observe(canvas.parentElement);
   });
 }
 

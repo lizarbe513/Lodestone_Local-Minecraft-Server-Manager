@@ -92,38 +92,34 @@
                                         <!-- Sección Inferior: Filtros, Selección y Descarga de Versión (40%) -->
                                         <div class="ext-filters-box-unified">
                                             <!-- Estado A: Botón "Seleccionar versión" (por defecto, pegado arriba) -->
-                                            <div id="ext-select-state" style="display: flex; flex-direction: column; align-items: center; justify-content: flex-start; width: 100%; height: 100%; gap: 6px; padding-top: 4px; box-sizing: border-box;">
-                                                <button id="btn-ext-select-version" type="button" class="mc-btn-primary" style="width: 100%; padding: 10px 14px; font-size: 0.95rem;" disabled data-i18n="extensions.btn_select_version">
+                                            <div id="ext-select-state" class="ext-select-state">
+                                                <button id="btn-ext-select-version" type="button" class="mc-btn-primary" disabled data-i18n="extensions.btn_select_version">
                                                     Seleccionar versión
                                                 </button>
-                                                <span id="ext-select-hint" style="font-size: 0.75rem; color: #888; text-align: center;" data-i18n="extensions.select_hint">Elige un complemento de la lista</span>
+                                                <span id="ext-select-hint" class="ext-select-hint" data-i18n="extensions.select_hint">Elige un complemento de la lista</span>
                                             </div>
 
-                                            <!-- Estado B: Panel de versiones (oculto por defecto) -->
-                                            <div id="ext-versions-state" style="display: none; flex-direction: column; width: 100%; height: 100%; justify-content: space-between; gap: 4px; padding: 2px 0;">
-                                                <!-- Loader / tipo -->
-                                                <div style="flex-shrink: 0;">
-                                                    <label class="ext-box-label" style="color: #9ca3af; font-size: 0.7rem; margin-bottom: 2px;" data-i18n="extensions.engine_label">MOTOR</label>
-                                                    <div id="ext-versions-loader-group" class="mc-btn-group" style="display: flex; flex-wrap: wrap; gap: 0;" data-value="">
-                                                        <button type="button" class="mc-btn-group-item" data-value="plugin" style="font-size: 0.7rem; padding: 4px 8px;">Plugin</button>
-                                                        <button type="button" class="mc-btn-group-item active" data-value="fabric" style="font-size: 0.7rem; padding: 4px 8px;">Fabric</button>
-                                                        <button type="button" class="mc-btn-group-item" data-value="forge" style="font-size: 0.7rem; padding: 4px 8px;">Forge</button>
-                                                        <button type="button" class="mc-btn-group-item" data-value="neoforge" style="font-size: 0.7rem; padding: 4px 8px;">NeoForge</button>
+                                            <!-- Estado B: motor, debajo la versión y debajo los botones (oculto por defecto) -->
+                                            <div id="ext-versions-state" class="ext-versions-state">
+                                                <div class="ext-versions-field">
+                                                    <label class="ext-box-label" data-i18n="extensions.engine_label">MOTOR</label>
+                                                    <div id="ext-versions-loader-group" class="mc-btn-group ext-loader-group" data-value="">
+                                                        <button type="button" class="mc-btn-group-item" data-value="plugin">Plugin</button>
+                                                        <button type="button" class="mc-btn-group-item active" data-value="fabric">Fabric</button>
+                                                        <button type="button" class="mc-btn-group-item" data-value="forge">Forge</button>
+                                                        <button type="button" class="mc-btn-group-item" data-value="neoforge">NeoForge</button>
                                                     </div>
                                                 </div>
-                                                <!-- Versión -->
-                                                <div style="flex-shrink: 0;">
-                                                    <label class="ext-box-label" style="color: #9ca3af; font-size: 0.7rem; margin-bottom: 2px;" data-i18n="create.version_label">VERSIÓN</label>
-                                                    <select id="ext-versions-select" class="mc-select" style="width: 100%; font-size: 0.8rem; padding: 4px 8px;">
+                                                <div class="ext-versions-field">
+                                                    <label class="ext-box-label" for="ext-versions-select" data-i18n="create.version_label">VERSIÓN</label>
+                                                    <select id="ext-versions-select" class="mc-select ext-versions-select">
                                                         <option value="" data-i18n="config.loading_versions">Cargando versiones...</option>
                                                     </select>
                                                 </div>
-                                                <!-- Hint -->
-                                                <p id="ext-versions-hint" class="hint" style="margin: 0; font-size: 0.72rem; color: #6ee7b7; flex-shrink: 0;"></p>
-                                                <!-- Botones -->
-                                                <div style="display: flex; gap: 6px; margin-top: auto; flex-shrink: 0;">
-                                                    <button id="btn-ext-download-version" type="button" class="mc-btn-primary btn-small" style="flex: 1;" data-i18n="extensions.btn_download">Descargar</button>
-                                                    <button id="btn-ext-cancel-version" type="button" class="mc-btn-secondary btn-small" style="flex: 0 0 auto;" data-i18n="common.cancel">Cancelar</button>
+                                                <p id="ext-versions-hint" class="hint ext-versions-hint"></p>
+                                                <div class="ext-versions-actions">
+                                                    <button id="btn-ext-download-version" type="button" class="mc-btn-primary btn-small" data-i18n="extensions.btn_download">Descargar</button>
+                                                    <button id="btn-ext-cancel-version" type="button" class="mc-btn-secondary btn-small" data-i18n="common.cancel">Cancelar</button>
                                                 </div>
                                             </div>
                                         </div>

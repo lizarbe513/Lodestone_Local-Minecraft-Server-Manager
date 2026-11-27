@@ -177,7 +177,77 @@
     flex-direction: column;
     gap: 16px;
     overflow-y: auto;
+    overflow-x: hidden;
     padding-right: 4px;
+}
+.actions-wrapper > .panel {
+    min-width: 0;
+}
+
+/* Título de panel con la insignia del motor a su lado */
+.panel-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+/* Botones del panel "Control de servidor": dos columnas iguales */
+.control-actions {
+    margin-top: auto;
+    padding-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.control-actions-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.control-actions-grid > button {
+    width: 100%;
+}
+.control-actions-grid > .control-span-all {
+    grid-column: 1 / -1;
+}
+.control-nav {
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Panel "Rendimiento": el canvas va en posición absoluta para que su
+   tamaño interno (que metrics.js ajusta al dibujar) nunca empuje el layout. */
+.metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 4px;
+}
+.metric {
+    min-width: 0;
+}
+.metric-head {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 4px;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+}
+.metric-value-cpu { color: #00d2ff; }
+.metric-value-ram { color: #d15eff; }
+.metric-canvas-box {
+    position: relative;
+    height: 80px;
+    background: rgba(0, 0, 0, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+}
+.metric-canvas-box > canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
 }
 
 /* ── Pantalla de Bienvenida / Onboarding ───────────────────────── */
